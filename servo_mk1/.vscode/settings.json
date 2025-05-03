@@ -1,7 +1,0 @@
-{
-    "files.associations": {
-        "ledc.h": "c",
-        "timers.h": "c",
-        "freertos.h": "c"
-    }
-}
