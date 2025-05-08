@@ -1,5 +1,9 @@
 /joystick_mk1/build
 /servo_mk1/build
 /giroscopio_mk1/build
+/tfg_mk1/build
+/tfg_mk1/managed_components
+/blink_button/build
+/blink_button/managed_components
 /.vscode
 TFG_APR.code-workspace

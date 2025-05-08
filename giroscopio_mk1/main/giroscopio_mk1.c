@@ -48,7 +48,7 @@ esp_err_t mpuWriteReg (uint8_t Reg, uint8_t data)
 
 void app_main(void)
 {
-    uint8_t data[10];
+    uint8_t data[14];
     ESP_ERROR_CHECK(i2c_master_init());
     ESP_LOGI(TAG, "I2C initialized successfully");
     mpuReadfromReg(0x75, data, 1);
@@ -56,16 +56,25 @@ void app_main(void)
     mpuWriteReg(0x6B, 0); // MPU configuration
     mpuWriteReg(0x19, 7); // sample rate 1KHz
     mpuWriteReg(0x1C, 0);  // ACC FS Range ±2g
+    mpuWriteReg(0x1B, 0);  // GYR FS Range ±250º/s
     while (1)
     {
-		mpuReadfromReg(0x3B, data, 6);
-        int16_t RAWX = (data[0]<<8)|data[1];
-        int16_t RAWY = (data[2]<<8)|data[3];
-        int16_t RAWZ = (data[4]<<8)|data[5];
+		mpuReadfromReg(0x3B, data, 14);
+        int16_t RAWX  = (data[0]<<8)|data[1];
+        int16_t RAWY  = (data[2]<<8)|data[3];
+        int16_t RAWZ  = (data[4]<<8)|data[5];
+        int16_t RAWT  = (data[6]<<8)|data[7];
+        int16_t RAWGX = (data[8]<<8)|data[9];
+        int16_t RAWGY = (data[10]<<8)|data[11];
+        int16_t RAWGZ = (data[12]<<8)|data[13];
         float xg = (float)RAWX/16384;
         float yg = (float)RAWY/16384;
         float zg = (float)RAWZ/16384;
-        ESP_LOGI(TAG, "\nx=%.2f\ty=%.2f\tz=%.2f", xg, yg, zg);
+        float tg = (float)RAWT/340 + 36.53;
+        float gxg = (float)RAWGX/131;
+        float gyg = (float)RAWGY/131;
+        float gzg = (float)RAWGZ/131;
+        ESP_LOGI(TAG, "\nx=%.2f\ty=%.2f\tz=%.2f\nT=%.2f\nGx=%.2f\tGy=%.2f\tGz=%.2f", xg, yg, zg, tg, gxg, gyg, gzg);
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }

@@ -5,6 +5,7 @@
 #include "freertos/task.h"
 #include "freertos/timers.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 
 #define pin_pwm 0
 
@@ -12,46 +13,66 @@ int frequency = 50;
 bool direccion = 0;
 int duty_cycle = 307;
 int xTimer_interval = 100;
+int interval = 100000;
 int timerId = 1;
 TimerHandle_t xTimer;
 static const char* TAG = "Main";
+int64_t t1;
+
+
 
 esp_err_t set_pwm(void);
-esp_err_t set_timer(void);
+//esp_err_t set_timer(void);
 esp_err_t set_pwm_duty(void);
 
 
-void vTimerCallback(TimerHandle_t pxTimer)
+/*void vTimerCallback(TimerHandle_t pxTimer)
 {
-    ESP_LOGI(TAG, "Event was called from timer");
+    ESP_LOGI(TAG, "Event was called from FreeRTOS timer");
+}*/
+
+esp_err_t mod_servo(void)
+{
     int max_duty_cycle = 490; // correspondiente a 2 milisegundos para +90º en teoría
     int min_duty_cycle = 110; // correspondiente a 1 milisegundos para -90º en teoría
-    if (!direccion) 
+    if (esp_timer_get_time() >= t1 + interval)
     {
-        duty_cycle+=10;
-        if (duty_cycle >= max_duty_cycle) 
+        t1 = esp_timer_get_time();
+        ESP_LOGI(TAG, "Event was called from esp timer");
+        
+        if (!direccion) 
         {
-            direccion=!direccion;
+            duty_cycle+=10;
+            if (duty_cycle >= max_duty_cycle) 
+            {
+                direccion=!direccion;
+            }
         }
-    }
-    if (direccion) 
-    {
-        duty_cycle-=10;
-        if (duty_cycle <= min_duty_cycle) 
+        if (direccion) 
         {
-            direccion=!direccion;
+            duty_cycle-=10;
+            if (duty_cycle <= min_duty_cycle) 
+            {
+                direccion=!direccion;
+            }
         }
+        set_pwm_duty();
     }
-    set_pwm_duty();
+    return ESP_OK;
 }
 
 void app_main(void)
 {
+    t1=esp_timer_get_time();
     set_pwm();
-    set_timer();
+    //set_timer();
+    while(1) {
+        mod_servo();
+        vTaskDelay(1);
+    }
 }
 
-esp_err_t set_timer(void)
+/*esp_err_t set_timer(void)
 {
     ESP_LOGI(TAG, "Setting timer");
     xTimer = xTimerCreate(
@@ -80,6 +101,7 @@ esp_err_t set_timer(void)
 
     return ESP_OK;
 }
+    */
 
 esp_err_t set_pwm(void)
 {
