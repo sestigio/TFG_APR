@@ -25,8 +25,8 @@ esp_err_t gpio_setup(void)
     gpio_config_t pGPIOConfig =
     {
         .pin_bit_mask = GPIO_NUM_2,                       /*!< GPIO pin: set with bit mask, each bit maps to a GPIO */
-        .mode = GPIO_MODE_OUTPUT,               /*!< GPIO mode: set input/output mode                     */
-        .pull_up_en = GPIO_PULLUP_ENABLE,           /*!< GPIO pull-up                                         */
+        .mode = GPIO_MODE_INPUT,               /*!< GPIO mode: set input/output mode                     */
+        .pull_up_en = GPIO_PULLUP_DISABLE,           /*!< GPIO pull-up                                         */
         .pull_down_en = GPIO_PULLDOWN_DISABLE, /*!< GPIO pull-down                                       */
         .intr_type = GPIO_INTR_DISABLE,         /*!< GPIO interrupt type                                  */
     };
@@ -47,7 +47,7 @@ esp_err_t button_setup(void)
         .gpio_num = GPIO_NUM_2,
         .active_level = 0,
         .enable_power_save = 0,
-        .disable_pull = 0,
+        .disable_pull = 1,
     };
     iot_button_new_gpio_device(&btn_cfg, &gpio_btn_cfg, &ret_button);
 

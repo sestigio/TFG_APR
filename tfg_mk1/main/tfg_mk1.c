@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdbool.h>
 #include "freertos/FreeRTOS.h" //uso de tasks, delays y temporizadores
 #include "freertos/task.h" 
 #include "freertos/timers.h" 
@@ -8,21 +9,32 @@
 #include "driver/adc.h" // uso de adc de la placa
 #include "driver/i2c.h" // para conexión con mpu6050
 #include "esp_timer.h" // para timer estilo millis()
-#include "button_gpio.h" // para librería button
-#include "iot_button.h"
+//#include "button_gpio.h" // para librería button
+//#include "iot_button.h"
 
 #define MPU_ADDR 0X68       //declaración dirección y pines MPU6050
 #define I2C_NUM I2C_NUM_0
-#define I2C_SCL GPIO_NUM_7
-#define I2C_SDA GPIO_NUM_6
-#define pin_pwm GPIO_NUM_0  //declaración pin PWM
+#define PIN_LED_VERDE 10
+#define PIN_LED_AMARILLO 1
+#define PIN_I2C_SCL GPIO_NUM_7
+#define PIN_I2C_SDA GPIO_NUM_6
+#define PIN_SERVO_PWM 2  //declaración pin PWM
+#define ADC_BUFFER_SIZE 10
+#define PIN_BUTTON 3
 
 int frequency = 50;         //declaración variables SERVO
-bool direccion = 0;
 int duty_cycle = 307;
-int xTimer_interval = 100;
-int timerId = 1;
-TimerHandle_t xTimer;
+// int xTimer_interval = 100;
+// int timerId = 1;
+// TimerHandle_t xTimer;
+uint64_t t_1;
+uint64_t t_2;
+uint64_t t_Intr;
+int interval_t_1 = 100000; // Intervalo en us para calcular media ponderada de joystick y transmitir al servo
+int interval_t_Intr = 150000;
+int adc_buffer[10] = {2210}; // Valor de servo horizontal
+int adc_mean = 2210;
+uint8_t i_adc_buffer_old_element = 0; // Índice de buffer de la lectura más antigua del joystick
 
 static const char* TAG = "TFG_Main";
 
@@ -44,40 +56,99 @@ typedef enum {
     GYRO_REDUNDANT,
 } gyro_states_e;
 
-states_e prior_state, state;
+states_e prior_state = NONE;
+states_e current_state = STANDBY;
 servo_states_e servo_state = SERVO_FULL;
 gyro_states_e gyro_state = GYRO_NORMAL;
 
-prior_state = NONE;
-state = STANDBY;
+bool state_change = false;
+bool button_pressed = false;
 
-//u_int64_t esp_timer_get_time();
+//-------------- FUNCIONES DE LED ---------------//
 
-//-------------- FUNCIONES DE BOTÓN ---------------//
-
-esp_err_t button_setup(void)
+esp_err_t init_led(void)
 {
-    button_config_t btn_cfg = {
-        .long_press_time = CONFIG_BUTTON_LONG_PRESS_TIME_MS,
-        .short_press_time = CONFIG_BUTTON_SHORT_PRESS_TIME_MS,
+    gpio_config_t pGPIOConfig =
+    {
+        .pin_bit_mask = ((1ULL<<PIN_LED_AMARILLO) | (1ULL<<PIN_LED_VERDE)),                       /*!< GPIO pin: set with bit mask, each bit maps to a GPIO */
+        .mode = GPIO_MODE_OUTPUT,               /*!< GPIO mode: set input/output mode                     */
+        .pull_up_en = GPIO_PULLUP_ENABLE,           /*!< GPIO pull-up                                         */
+        .pull_down_en = GPIO_PULLDOWN_DISABLE, /*!< GPIO pull-down                                       */
+        .intr_type = GPIO_INTR_DISABLE,         /*!< GPIO interrupt type                                  */
     };
-    button_gpio_config_t gpio_btn_cfg = {
-        .gpio_num = GPIO_NUM_2,
-        .active_level = 0,
-        .enable_power_save = 0,
-        .disable_pull = 0,
-    };
-    iot_button_new_gpio_device(&btn_cfg, &gpio_btn_cfg, &ret_button);
+
+    gpio_config(&pGPIOConfig);
 
     return ESP_OK;
 }
 
+//-------------- FUNCIONES DE BOTÓN ---------------//
+
+void gpio_isr_handle(void *args) // Función de interrupción
+{
+    if ( esp_timer_get_time() >= t_Intr + interval_t_Intr ) 
+    {
+        t_Intr = esp_timer_get_time();
+        state_change = true;
+        button_pressed = true;
+    }
+
+}
+
+esp_err_t init_button(void)
+{
+    gpio_config_t pGPIOConfig =
+    {
+        .pin_bit_mask = (1ULL<<PIN_BUTTON),                       /*!< GPIO pin: set with bit mask, each bit maps to a GPIO */
+        .mode = GPIO_MODE_INPUT,               /*!< GPIO mode: set input/output mode                     */
+        .pull_up_en = GPIO_PULLUP_DISABLE,           /*!< GPIO pull-up                                         */
+        .pull_down_en = GPIO_PULLDOWN_DISABLE, /*!< GPIO pull-down                                       */
+        .intr_type = GPIO_INTR_NEGEDGE,         /*!< GPIO interrupt type                                  */
+    };
+
+    gpio_config(&pGPIOConfig);
+    gpio_install_isr_service(0);
+    gpio_isr_handler_add(PIN_BUTTON, gpio_isr_handle, NULL);
+    ESP_LOGI(TAG, "Interrupt setup completed\n");
+    return ESP_OK;
+}
+
+//-------------- FUNCIONES DE JOYSTICK ---------------//
+
+esp_err_t init_adc(void)
+{
+    adc1_config_channel_atten(ADC1_CHANNEL_4, ADC_ATTEN_DB_12);
+    adc1_config_width(ADC_WIDTH_MAX);
+    return ESP_OK;
+}
+
+int read_joystick(void)
+{
+    //if( esp_timer_get_time() >= t_2 + interval_t_2 )            // buffer circular para ir actualizando las 10 muestras    
+    //t_2 = esp_timer_get_time();
+    int averaged_reading;
+    int new_reading;
+    new_reading = adc1_get_raw(ADC1_CHANNEL_4);
+    ESP_LOGI(TAG, "Current raw joystick reading: %d\n", new_reading);
+    
+    averaged_reading = adc_mean + ((new_reading - adc_buffer[i_adc_buffer_old_element])/ADC_BUFFER_SIZE); // algoritmo de media móvil que emplea el valor de la media de la iteración previa
+    ESP_LOGI(TAG, "Current averaged joystick reading: %d\n", adc_mean);
+    adc_buffer[i_adc_buffer_old_element] = new_reading;
+
+    i_adc_buffer_old_element++;
+    if( i_adc_buffer_old_element >= 10 ) {
+        i_adc_buffer_old_element = 0;
+    }
+    
+    return averaged_reading;
+}
+
 //-------------- FUNCIONES DE SERVO ---------------//
 
-esp_err_t set_pwm(void)
+esp_err_t init_pwm(void)
 {
     ledc_channel_config_t channelConfig_servo = {0};
-    channelConfig_servo.gpio_num = pin_pwm;
+    channelConfig_servo.gpio_num = (1ULL<<PIN_SERVO_PWM);
     channelConfig_servo.speed_mode = LEDC_LOW_SPEED_MODE;
     channelConfig_servo.channel = LEDC_CHANNEL_0;
     channelConfig_servo.intr_type = LEDC_INTR_DISABLE;
@@ -105,7 +176,24 @@ esp_err_t set_pwm_duty(void)
 
 esp_err_t servo_op (bool restriction, bool redundancy)
 {
+    int max_duty_cycle = 490; // correspondiente a 2 milisegundos para +90º en la práctica
+    int min_duty_cycle = 110; // correspondiente a 1 milisegundos para -90º en la práctica
+    int servo_bearing;
+    adc_mean = read_joystick();
+    duty_cycle = ((adc_mean * 380) / 4096) + 110;
+    if (duty_cycle > max_duty_cycle)
+    {
+        duty_cycle = max_duty_cycle;
+    }
+    else if (duty_cycle < min_duty_cycle)
+    {
+        duty_cycle = min_duty_cycle;
+    }
+    set_pwm_duty();
+    servo_bearing = (adc_mean * 360) / 4096;
+    ESP_LOGI(TAG, "\nCurrent servo bearing value: %d degrees\n", servo_bearing);
 
+    return ESP_OK;
 }
 
 //-------------- FUNCIONES DE MPU ---------------//
@@ -116,8 +204,8 @@ static esp_err_t i2c_master_init(void)
 
     i2c_config_t conf = {
         .mode = I2C_MODE_MASTER,
-        .sda_io_num = I2C_SDA,
-        .scl_io_num = I2C_SCL,
+        .sda_io_num = PIN_I2C_SDA,
+        .scl_io_num = PIN_I2C_SCL,
         .sda_pullup_en = GPIO_PULLUP_ENABLE,
         .scl_pullup_en = GPIO_PULLUP_ENABLE,
         .master.clk_speed = 200000,
@@ -139,57 +227,9 @@ esp_err_t mpuWriteReg (uint8_t Reg, uint8_t data)
 	return (i2c_master_write_to_device(I2C_NUM, MPU_ADDR, writeBuf, 2, 1000));
 }
 
-esp_err_t gyro_op (uint8_t gyro_faults)
+esp_err_t init_mpu(void)
 {
-    
-}
-
-// FUNCIONES DE ESTADO
-
-esp_err_t execute_Standby_process() 
-{
-    // Inicializar estado nuevo
-    if (prior_state != state)
-    {
-        prior_state = state;
-    }
-
-    // Proceso interno del estado
-    vTaskDelay(1);
-
-    // Revisar condiciones de transición
-    if( iot_button_get_event(button_handle) == BUTTON_PRESS_END )
-    {
-        state = MANUAL;
-    }
-
-    // Resetear estado viejo
-    if (prior_state != state) 
-    {
-        
-    }
-
-    return ESP_OK;
-}
-
-esp_err_t execute_Manual_process() 
-{
-    return ESP_OK;
-}
-
-esp_err_t execute_Auto_process() 
-{
-    return ESP_OK;
-}
-
-esp_err_t execute_FaultySystem_process() 
-{
-    return ESP_OK;
-}
-
-void app_main(void)
-{
-    //-------------- MPU SETUP ---------------//
+    uint8_t data[1];
     ESP_ERROR_CHECK(i2c_master_init());
     ESP_LOGI(TAG, "I2C initialized successfully");
     mpuReadfromReg(0x75, data, 1);
@@ -199,16 +239,123 @@ void app_main(void)
     mpuWriteReg(0x1C, 0);  // ACC FS Range ±2g
     mpuWriteReg(0x1B, 0);  // GYR FS Range ±250º/s
 
+    return ESP_OK;
+}
+
+esp_err_t gyro_op (uint8_t gyro_faults)
+{
+    uint8_t data[14];
+    mpuReadfromReg(0x3B, data, 14);
+    int16_t RAWX  = (data[0]<<8)|data[1];
+    int16_t RAWY  = (data[2]<<8)|data[3];
+    int16_t RAWZ  = (data[4]<<8)|data[5];
+    int16_t RAWT  = (data[6]<<8)|data[7];
+    int16_t RAWGX = (data[8]<<8)|data[9];
+    int16_t RAWGY = (data[10]<<8)|data[11];
+    int16_t RAWGZ = (data[12]<<8)|data[13];
+    float xg = (float)RAWX/16384;
+    float yg = (float)RAWY/16384;
+    float zg = (float)RAWZ/16384;
+    float tg = (float)RAWT/340 + 36.53;
+    float gxg = (float)RAWGX/131;
+    float gyg = (float)RAWGY/131;
+    float gzg = (float)RAWGZ/131;
+    ESP_LOGI(TAG, "\nx=%.2f\ty=%.2f\tz=%.2f\nT=%.2f\nGx=%.2f\tGy=%.2f\tGz=%.2f\n", xg, yg, zg, tg, gxg, gyg, gzg);
+
+    return ESP_OK;
+}
+
+// FUNCIONES DE ESTADO
+
+esp_err_t execute_Standby_process() 
+{
+    // Inicializar estado nuevo
+    
+    if (prior_state != current_state) {
+        ESP_LOGI(TAG, "Current state: %d\n", current_state);
+        prior_state = current_state;
+        gpio_set_level(PIN_LED_AMARILLO, 1);
+    }
+
+    // Proceso interno del estado
+    vTaskDelay(1);
+
+    // Revisar condiciones de transición
+    if( state_change && button_pressed ) {
+        current_state = MANUAL;
+        state_change = false;
+        button_pressed = false;
+    }
+
+    // Resetear estado viejo
+    if (prior_state != current_state) {
+        gpio_set_level(PIN_LED_AMARILLO, 0);
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t execute_Manual_process() 
+{
+    // Inicializar estado nuevo
+    
+    if (prior_state != current_state) {
+        ESP_LOGI(TAG, "Current state: %d\n", current_state);
+        prior_state = current_state;
+        gpio_set_level(PIN_LED_VERDE, 1);
+    }
+
+    // Proceso interno del estado
+
+    if (esp_timer_get_time() >= t_1 + interval_t_1) {
+        t_1 = esp_timer_get_time();
+        gyro_op(0); // zero faults
+        servo_op(0, 0); // zero restriction, zero redundancy
+    }
+    
+    vTaskDelay(1);
+
+    // Revisar condiciones de transición
+    if( state_change && button_pressed ) {
+        current_state = STANDBY;
+        state_change = false;
+        button_pressed = false;
+    }
+
+    // Resetear estado viejo
+    if (prior_state != current_state)  {
+        gpio_set_level(PIN_LED_VERDE, 0);
+    }
+    return ESP_OK;
+}
+
+esp_err_t execute_Auto_process() 
+{
+    return ESP_OK;
+}
+
+void app_main(void)
+{
+    t_1 = esp_timer_get_time();
+    t_Intr = t_1;
+    //-------------- LED SETUP ---------------//
+    init_led();
+
+    //-------------- BUTTON SETUP ---------------//
+    init_button();
+
+    //-------------- MPU SETUP ---------------//
+    init_mpu();
+
     //-------------- SERVO SETUP ---------------//
-    set_pwm();
+    init_pwm();
 
     //-------------- ADC SETUP ---------------//
-    set_adc();
-
+    init_adc();
 
     while(1) 
     {
-        switch state 
+        switch (current_state) 
         {
             case STANDBY:
                 execute_Standby_process();
@@ -219,8 +366,8 @@ void app_main(void)
             case AUTO:
                 execute_Auto_process();
                 break;
-            case FAULTY_SYSTEM:
-                execute_FaultySystem_process();
+            default:
+                ESP_LOGE(TAG, "Default case for current state is Matched");
                 break;
         }
     }

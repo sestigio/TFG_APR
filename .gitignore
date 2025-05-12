@@ -5,5 +5,6 @@
 /tfg_mk1/managed_components
 /blink_button/build
 /blink_button/managed_components
+/blink_button_intr/build
 /.vscode
 TFG_APR.code-workspace
