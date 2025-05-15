@@ -6,5 +6,11 @@
 /blink_button/build
 /blink_button/managed_components
 /blink_button_intr/build
+/tfg_mk2/build
+/ada_blink/build
+/ada_blink/ada_code/obj/
+/ada_blink/ada_code/lib/
+/ada_blink/ada_code/alire/
+/ada_blink/ada_code/config/
 /.vscode
 TFG_APR.code-workspace

@@ -31,10 +31,10 @@ uint64_t t_1;
 uint64_t t_2;
 uint64_t t_Intr;
 int interval_t_1 = 100000; // Intervalo en us para calcular media ponderada de joystick y transmitir al servo
-int interval_t_Intr = 150000;
-int adc_buffer[10] = {2210}; // Valor de servo horizontal
+int interval_t_Intr = 250000;
+int adc_buffer[10] = {2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210}; // Valor de servo horizontal
 int adc_mean = 2210;
-uint8_t i_adc_buffer_old_element = 0; // Índice de buffer de la lectura más antigua del joystick
+int i_adc_buffer_read = 0; // Índice de buffer de la lectura más antigua del joystick
 
 static const char* TAG = "TFG_Main";
 
@@ -128,17 +128,20 @@ int read_joystick(void)
     //t_2 = esp_timer_get_time();
     int averaged_reading;
     int new_reading;
-    new_reading = adc1_get_raw(ADC1_CHANNEL_4);
-    ESP_LOGI(TAG, "Current raw joystick reading: %d\n", new_reading);
-    
-    averaged_reading = adc_mean + ((new_reading - adc_buffer[i_adc_buffer_old_element])/ADC_BUFFER_SIZE); // algoritmo de media móvil que emplea el valor de la media de la iteración previa
-    ESP_LOGI(TAG, "Current averaged joystick reading: %d\n", adc_mean);
-    adc_buffer[i_adc_buffer_old_element] = new_reading;
+    int i_adc_buffer_write;
 
-    i_adc_buffer_old_element++;
-    if( i_adc_buffer_old_element >= 10 ) {
-        i_adc_buffer_old_element = 0;
+    new_reading = adc1_get_raw(ADC1_CHANNEL_4);
+    //ESP_LOGI(TAG, "Current raw joystick reading: %d\n", new_reading);
+    averaged_reading = adc_mean + ((new_reading - adc_buffer[i_adc_buffer_read])/ADC_BUFFER_SIZE); // algoritmo de media móvil que emplea el valor de la media de la iteración previa
+    //ESP_LOGI(TAG, "Current averaged reading: %d\n", new_reading);
+    i_adc_buffer_write = i_adc_buffer_read;
+    
+    i_adc_buffer_read++;
+    if( i_adc_buffer_read >= 10 ) {
+        i_adc_buffer_read = 0;
     }
+    //ESP_LOGI(TAG, "Current array element to write: %d\n", i_adc_buffer_write);
+    adc_buffer[i_adc_buffer_write] = new_reading;
     
     return averaged_reading;
 }
@@ -148,7 +151,7 @@ int read_joystick(void)
 esp_err_t init_pwm(void)
 {
     ledc_channel_config_t channelConfig_servo = {0};
-    channelConfig_servo.gpio_num = (1ULL<<PIN_SERVO_PWM);
+    channelConfig_servo.gpio_num = PIN_SERVO_PWM;
     channelConfig_servo.speed_mode = LEDC_LOW_SPEED_MODE;
     channelConfig_servo.channel = LEDC_CHANNEL_0;
     channelConfig_servo.intr_type = LEDC_INTR_DISABLE;
@@ -180,7 +183,7 @@ esp_err_t servo_op (bool restriction, bool redundancy)
     int min_duty_cycle = 110; // correspondiente a 1 milisegundos para -90º en la práctica
     int servo_bearing;
     adc_mean = read_joystick();
-    duty_cycle = ((adc_mean * 380) / 4096) + 110;
+    duty_cycle = (int)(adc_mean * 0.09277f  + 110);
     if (duty_cycle > max_duty_cycle)
     {
         duty_cycle = max_duty_cycle;
@@ -189,8 +192,9 @@ esp_err_t servo_op (bool restriction, bool redundancy)
     {
         duty_cycle = min_duty_cycle;
     }
+    //ESP_LOGI(TAG, "\nCurrent pwm duty value: %d\n", duty_cycle);
     set_pwm_duty();
-    servo_bearing = (adc_mean * 360) / 4096;
+    servo_bearing = ((adc_mean-2210) * 90) / 4096;
     ESP_LOGI(TAG, "\nCurrent servo bearing value: %d degrees\n", servo_bearing);
 
     return ESP_OK;

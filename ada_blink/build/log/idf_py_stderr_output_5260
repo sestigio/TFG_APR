@@ -1,0 +1,27 @@
+Traceback (most recent call last):
+  File "/usr/lib/python3.10/runpy.py", line 196, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/usr/lib/python3.10/runpy.py", line 86, in _run_code
+    exec(code, run_globals)
+  File "/home/user1/.espressif/python_env/idf5.4_py3.10_env/lib/python3.10/site-packages/esptool/__main__.py", line 9, in <module>
+    esptool._main()
+  File "/home/user1/.espressif/python_env/idf5.4_py3.10_env/lib/python3.10/site-packages/esptool/__init__.py", line 1314, in _main
+    main()
+  File "/home/user1/.espressif/python_env/idf5.4_py3.10_env/lib/python3.10/site-packages/esptool/__init__.py", line 803, in main
+    esp = esp or get_default_connected_device(
+  File "/home/user1/.espressif/python_env/idf5.4_py3.10_env/lib/python3.10/site-packages/esptool/__init__.py", line 1198, in get_default_connected_device
+    _esp = chip_class(each_port, initial_baud, trace)
+  File "/home/user1/.espressif/python_env/idf5.4_py3.10_env/lib/python3.10/site-packages/esptool/loader.py", line 343, in __init__
+    self._port.open()
+  File "/home/user1/.espressif/python_env/idf5.4_py3.10_env/lib/python3.10/site-packages/serial/serialposix.py", line 336, in open
+    self._update_dtr_state()
+  File "/home/user1/.espressif/python_env/idf5.4_py3.10_env/lib/python3.10/site-packages/serial/serialposix.py", line 713, in _update_dtr_state
+    fcntl.ioctl(self.fd, TIOCMBIS, TIOCM_DTR_str)
+TimeoutError: [Errno 110] Connection timed out
+CMake Error at run_serial_tool.cmake:67 (message):
+  
+  /home/user1/.espressif/python_env/idf5.4_py3.10_env/bin/python;;/home/user1/esp/esp-idf/components/esptool_py/esptool/esptool.py;--chip;esp32c3
+  failed.
+
+
+

@@ -1,0 +1,1 @@
+ninja: error: '/home/user1/esp/proyectos_esp/TFG_code/ada_blink/ada_code/lib/libAda_Code.a', needed by 'ada_blink.elf', missing and no known rule to make it

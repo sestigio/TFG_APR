@@ -1,0 +1,25 @@
+ada_code.adb:1:18: (style) bad casing of "Ada_Code" declared at ada_code.ads:5
+ada_code.adb:3:01: (style) incorrect layout
+ada_code.adb:4:01: (style) incorrect layout
+ada_code.adb:5:01: (style) incorrect layout
+ada_code.adb:5:20: expected type "Standard.Boolean"
+ada_code.adb:5:20: found type universal integer
+ada_code.adb:6:01: (style) incorrect layout
+ada_code.adb:8:07: (style) "begin" in wrong column, should be in column 4
+ada_code.adb:10:36: operator for type "Interfaces.Integer_64" is not directly visible
+ada_code.adb:10:36: use clause would make operation legal
+ada_code.adb:15:40: (style) space required
+ada_code.adb:15:41: illegal operand for numeric conversion
+ada_code.adb:17:01: (style) "end" in wrong column, should be in column 4
+ada_code.adb:19:09: (style) bad casing of "Ada_Code" declared at ada_code.ads:5
+ada_code.ads:2:06: warning: unit "System" is not referenced
+ada_code.ads:2:12: missing ";"
+ada_code.ads:7:04: (style) space required
+ada_code.ads:8:01: (style) incorrect layout
+ada_code.ads:11:01: (style) incorrect layout
+ada_code.ads:14:04: (style) space required
+ada_code.ads:15:01: (style) incorrect layout
+gprbuild: *** compilation phase failed
+ERROR: Command ["gprbuild", "-s", "-j0", "-p", "-P", "/home/user1/esp/proyectos_esp/TFG_code/ada_blink/ada_code/ada_code.gpr"] exited with code 4
+ERROR: Compilation failed.
+ninja: error: '/home/user1/esp/proyectos_esp/TFG_code/ada_blink/ada_code/lib/libAda_Code.a', needed by 'ada_blink.elf', missing and no known rule to make it
