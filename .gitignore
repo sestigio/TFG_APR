@@ -7,6 +7,10 @@
 /blink_button/managed_components
 /blink_button_intr/build
 /tfg_mk2/build
+/tfg_mk2/ada_code/obj/
+/tfg_mk2/ada_code/lib/
+/tfg_mk2/ada_code/alire/
+/tfg_mk2/ada_code/config/
 /ada_blink/build
 /ada_blink/ada_code/obj/
 /ada_blink/ada_code/lib/

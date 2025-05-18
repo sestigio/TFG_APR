@@ -1,7 +1,7 @@
 {
     "version":            "1.2",
     "project_name":       "tfg_mk2",
-    "project_version":    "e1df72e-dirty",
+    "project_version":    "77658fb-dirty",
     "project_path":       "/home/user1/esp/proyectos_esp/TFG_code/tfg_mk2",
     "idf_path":           "/home/user1/esp/esp-idf",
     "build_dir":          "/home/user1/esp/proyectos_esp/TFG_code/tfg_mk2/build",

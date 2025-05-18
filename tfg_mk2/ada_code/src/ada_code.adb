@@ -1,0 +1,152 @@
+with Ada_Code;
+package body Ada_Code is
+
+
+
+
+-- BOTÓN
+
+
+
+-- JOYSTICK
+
+
+function reading_mobile_mean return Integer is
+
+   averaged_reading, new_reading, index10_write  : Integer;
+   begin
+      new_reading := adc1_get_raw (4);
+      averaged_reading := mobile_mean + ((new_reading - buffer_mobile_mean(index10_read))/ADC_BUFFER_SIZE);
+
+      index10_write := index10_read;
+      buffer_mobile_mean(index10_write) := new_reading;
+      index10_read := (index10_read + 1) mod 10;
+      
+   return averaged_reading;
+
+end reading_mobile_mean;
+
+-- SERVO
+
+procedure operate_servo is
+
+   max_duty_cycle : constant := 490;
+   min_duty_cycle : constant := 110;
+
+   begin
+
+   mobile_mean := reading_mobile_mean;
+   ada_esp_log (102); -- Mostrar nueva media móvil
+   duty_cycle := (mobile_mean * 380)/2458 + 110; -- 180 grados (rango de mov del palillo) es al rango total del pot lo que 2458 a 4096
+
+   if    duty_cycle > max_duty_cycle then
+      duty_cycle := max_duty_cycle;
+   elsif duty_cycle < min_duty_cycle then
+      duty_cycle := max_duty_cycle;
+   end if;
+
+   set_pwm_duty(duty_cycle);
+   servo_bearing := ((duty_cycle-300) * 90) / 190;
+   ada_esp_log (103); -- Mostrar ángulo del servo
+
+end operate_servo;
+
+-- MPU
+
+--procedure operate_mpu;
+
+--procedure mpuReadfromReg (register : Integer; read_buffer : general_buffer; length : Integer)
+--   with Import, Convention => C;
+
+--procedure mpuWriteReg (register : Interfaces.Unsigned_8 ; data: Interfaces.Unsigned_8)
+--   with Import, Convention => C;
+
+-- ESTADOS
+
+procedure process_Standby_state is
+   begin
+
+   -- Inicializar estado nuevo
+   if prior_state /= current_state then
+      prior_state := current_state;
+      ada_esp_log (101);
+      gpio_set_level (PIN_LED_AMARILLO, True);
+   end if;
+
+   -- Proceso interno del interno
+   vTaskDelay (1);
+
+   -- Revisar condiciones de transición
+   if state_change and button_pressed then
+      current_state := MANUAL;
+      state_change := false;
+      button_pressed := false;
+   end if;
+
+   -- Resetear estado viejo
+   if prior_state /= current_state then
+      gpio_set_level (PIN_LED_AMARILLO, False);
+   end if;
+
+end process_Standby_state;
+
+procedure process_Manual_state is
+   begin
+
+   -- Inicializar estado nuevo
+    
+   if prior_state /= current_state then
+      prior_state := current_state;
+      ada_esp_log (101);
+      gpio_set_level(PIN_LED_VERDE, True);
+   end if;
+
+   -- Proceso interno del interno
+   if esp_timer_get_time >= t_1 + t_1_interval then
+         t_1 := esp_timer_get_time;
+         operate_servo;
+         vTaskDelay (1);
+   end if;
+
+   -- Revisar condiciones de transición
+   if state_change and button_pressed then
+      current_state := STANDBY;
+      state_change := false;
+      button_pressed := false;
+   end if;
+
+   if prior_state /= current_state then
+      gpio_set_level (PIN_LED_VERDE, False);
+   end if;
+
+end process_Manual_state;
+
+-- DECLARACIÓN INICIAL
+
+procedure ada_auxiliary_init is
+
+   begin
+   null;
+   --for I in buffer_mobile_mean'Range loop
+   --   buffer_mobile_mean (I) := Ada_Code.mobile_mean;
+   --end loop;
+
+end ada_auxiliary_init;
+
+procedure ada_code_exec is
+   
+   begin
+
+   case current_state is
+      when STANDBY =>
+         process_Standby_state;
+      when MANUAL =>
+         process_Manual_state;
+      --when AUTOMATIC =>
+         --process_Automatic_state;
+      when others =>
+         ada_esp_log (100); -- error code for unknown state
+   end case;
+end ada_code_exec;
+
+end Ada_Code;
