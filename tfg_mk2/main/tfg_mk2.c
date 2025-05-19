@@ -272,7 +272,7 @@ void app_main(void)
     
     Ada_Codeinit();
 
-    ada_auxiliary_init();
+    //ada_auxiliary_init();
     
     // ------------------------- //
 

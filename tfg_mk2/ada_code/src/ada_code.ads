@@ -5,12 +5,13 @@ with Interfaces.C;
 
 package Ada_Code is
 
-use type Interfaces.C.int;
-use type Interfaces.Unsigned_8;
+--use type Interfaces.C.int;
+--use type Interfaces.Unsigned_8;
 use type Interfaces.Integer_64;
 
 t_1 : Interfaces.Integer_64 := 0;
-t_1_interval : Interfaces.Integer_64 := 400000;
+t_1_interval : Interfaces.Integer_64 := 50000;
+
 
 type general_buffer is array (0 .. 13) of Integer;
 
@@ -37,16 +38,16 @@ servo_state : servo_states_e := SERVO_FULL
 gyro_state : gyro_states_e := GYRO_NORMAL
    with Export, Convention => C;
 
-duty_cycle : Integer range 0 .. 4600; -- creo que 4600 era más del máximo observado
+duty_cycle : Integer range 0 .. 600;
 
-mobile_mean : Integer := 1229
+mobile_mean : Integer range 0 .. 4600 -- := 2863  -- creo que 4600 era más del máximo observado
    with Export, Convention => C;
 
-servo_bearing : Integer range 0 .. 500
+servo_bearing : Integer range -100 .. 100
    with Export, Convention => C;
 
 type buffer_mobile_mean_t is array (0 .. 9) of Integer;
-buffer_mobile_mean : buffer_mobile_mean_t := (1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229, 1229);
+buffer_mobile_mean : buffer_mobile_mean_t;-- := (2863, 2863, 2863, 2863, 2863, 2863, 2863, 2863, 2863, 2863);
 
 index10_read : Integer range 0 .. 9;
 
@@ -141,7 +142,7 @@ procedure process_Manual_state;
 -- Auxiliary Ada function to be called from C at initialization
 
 procedure ada_auxiliary_init
-   with Export, Convention => C;
+   with Export, Convention => C, External_Name => "ada_auxiliary_init";
 
 -- Main Ada function to be called from C in loop
 procedure ada_code_exec

@@ -1,4 +1,4 @@
-with Ada_Code;
+
 package body Ada_Code is
 
 
@@ -30,23 +30,28 @@ end reading_mobile_mean;
 
 procedure operate_servo is
 
-   max_duty_cycle : constant := 490;
-   min_duty_cycle : constant := 110;
+   --max_duty_cycle : constant := 490;
+   --min_duty_cycle : constant := 110;
+
+   max_mean_reading : constant := 4092;
+   min_mean_reading : constant := 2454; -- correspondiente a 120 grados del potenciometro (2/5 del arco de 300 grados)desde el tope max
 
    begin
 
    mobile_mean := reading_mobile_mean;
-   ada_esp_log (102); -- Mostrar nueva media móvil
-   duty_cycle := (mobile_mean * 380)/2458 + 110; -- 180 grados (rango de mov del palillo) es al rango total del pot lo que 2458 a 4096
-
-   if    duty_cycle > max_duty_cycle then
-      duty_cycle := max_duty_cycle;
-   elsif duty_cycle < min_duty_cycle then
-      duty_cycle := max_duty_cycle;
+   if    mobile_mean > max_mean_reading then
+      mobile_mean := max_mean_reading;
+   elsif mobile_mean < min_mean_reading then
+      mobile_mean := min_mean_reading;
    end if;
+   
+   ada_esp_log (102); -- Mostrar nueva media móvil
+   duty_cycle := ((mobile_mean-2455) * 380)/1637 + 110; -- 120 grados (rango de mov del palillo) es al rango total del pot lo que 1636 a 4096
+                                                         -- 4092 - 1637 = 2455
 
    set_pwm_duty(duty_cycle);
-   servo_bearing := ((duty_cycle-300) * 90) / 190;
+   --servo_bearing := (mobile_mean-1636-1227) * 90 / 1227; -- 2454/2 = 1227
+   servo_bearing := (duty_cycle-300) * 90 / 190;
    ada_esp_log (103); -- Mostrar ángulo del servo
 
 end operate_servo;
@@ -117,6 +122,7 @@ procedure process_Manual_state is
 
    if prior_state /= current_state then
       gpio_set_level (PIN_LED_VERDE, False);
+      set_pwm_duty (0);
    end if;
 
 end process_Manual_state;
@@ -148,5 +154,12 @@ procedure ada_code_exec is
          ada_esp_log (100); -- error code for unknown state
    end case;
 end ada_code_exec;
+
+begin
+
+
+   mobile_mean := 2863;
+   buffer_mobile_mean := (others => mobile_mean);
+
 
 end Ada_Code;
