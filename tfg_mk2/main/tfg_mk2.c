@@ -12,34 +12,40 @@
 
 #include <ada_hal.h>
 
+#define DUTY_INITIAL 307
+
 const __uint8_t MPU_ADDR = 0x68;
 const int I2C_NUM = 0;
 const int PIN_LED_VERDE = 10;
 const int PIN_LED_AMARILLO = 1;
-const int PIN_I2C_SCL = 7;
-const int PIN_I2C_SDA = 6;
+const int PIN_LED_ROJO = 0;
+const int PIN_I2C_SCL = 5;
+const int PIN_I2C_SDA = 4;
+const int PIN_JOYSTICK_ADC = 3;
 const int PIN_SERVO_PWM = 2;
 const int ADC_BUFFER_SIZE = 10;
-const int PIN_BUTTON = 3;
+const int PIN_BUTTON1 = 6;
+const int PIN_BUTTON2 = 7;
 
 int frequency = 50;         //declaración variables SERVO
-int duty_cycle = 307;
 // int xTimer_interval = 100;
 // int timerId = 1;
 // TimerHandle_t xTimer;
 // uint64_t t_1;
 // uint64_t t_2;
-uint64_t t_Intr;
+uint64_t t_Intr1;
+uint64_t t_Intr2;
 // int interval_t_1 = 100000; // Intervalo en us para calcular media ponderada de joystick y transmitir al servo
-int interval_t_Intr = 250000;
-int adc_buffer[10] = {2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210}; // Valor de servo horizontal
-int adc_mean = 2210;
-int i_adc_buffer_read = 0; // Índice de buffer de la lectura más antigua del joystick
+int interval_t_Intr1 = 250000;
+//int adc_buffer[10] = {2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210}; // Valor de servo horizontal
+//int adc_mean = 2210;
+//int i_adc_buffer_read = 0; // Índice de buffer de la lectura más antigua del joystick
 
 static const char* TAG = "TFG_Main";
 
 bool state_change = false;
-bool button_pressed = false;
+bool button1_pressed = false;
+bool button2_pressed = false;
 
 void __gnat_last_chance_handler(void)
 {
@@ -54,7 +60,7 @@ void ada_esp_log(int debug_code)
     switch (debug_code)
     {
     case 100:
-        ESP_LOGI(TAG, "Unknown state\n");
+        ESP_LOGE(TAG, "Unknown state\n");
         break;
     case 101:
         ESP_LOGI(TAG, "Current state: %d\n", current_state);
@@ -65,6 +71,8 @@ void ada_esp_log(int debug_code)
     case 103:
         ESP_LOGI(TAG, "Current servo bearing: %d\n", servo_bearing);
         break;
+    case 104:
+        ESP_LOGI(TAG, "Current servo state: %d\n", servo_state);
     default:
         break;
     }
@@ -90,21 +98,30 @@ esp_err_t init_led(void)
 
 //-------------- FUNCIONES DE BOTÓN ---------------//
 
-void gpio_isr_handle(void *args) // Función de interrupción
+void button1_isr_handle(void *args) // Función de interrupción de botón 1
 {
-    if ( esp_timer_get_time() >= t_Intr + interval_t_Intr ) 
+    if ( esp_timer_get_time() >= t_Intr1 + interval_t_Intr1 ) 
     {
-        t_Intr = esp_timer_get_time();
+        t_Intr1 = esp_timer_get_time();
         state_change = true;
-        button_pressed = true;
+        button1_pressed = true;
     }
 }
 
-esp_err_t init_button(void)
+void button2_isr_handle(void *args) // Función de interrupción de botón 2
+{
+    if ( esp_timer_get_time() >= t_Intr2 + interval_t_Intr1 ) 
+    {
+        t_Intr2 = esp_timer_get_time();
+        button2_pressed = true;
+    }
+}
+
+esp_err_t init_buttons(void)
 {
     gpio_config_t pGPIOConfig =
     {
-        .pin_bit_mask = (1ULL<<PIN_BUTTON),                       /*!< GPIO pin: set with bit mask, each bit maps to a GPIO */
+        .pin_bit_mask = ((1ULL<<PIN_BUTTON1) | (1ULL<<PIN_BUTTON2)),                       /*!< GPIO pin: set with bit mask, each bit maps to a GPIO */
         .mode = GPIO_MODE_INPUT,               /*!< GPIO mode: set input/output mode                     */
         .pull_up_en = GPIO_PULLUP_DISABLE,           /*!< GPIO pull-up                                         */
         .pull_down_en = GPIO_PULLDOWN_DISABLE, /*!< GPIO pull-down                                       */
@@ -113,7 +130,8 @@ esp_err_t init_button(void)
 
     gpio_config(&pGPIOConfig);
     gpio_install_isr_service(0);
-    gpio_isr_handler_add(PIN_BUTTON, gpio_isr_handle, NULL);
+    gpio_isr_handler_add(PIN_BUTTON1, button1_isr_handle, NULL);
+    gpio_isr_handler_add(PIN_BUTTON2, button2_isr_handle, NULL);
     ESP_LOGI(TAG, "Interrupt setup completed\n");
     return ESP_OK;
 }
@@ -122,33 +140,9 @@ esp_err_t init_button(void)
 
 esp_err_t init_adc(void)
 {
-    adc1_config_channel_atten(ADC1_CHANNEL_4, ADC_ATTEN_DB_12);
+    adc1_config_channel_atten(PIN_JOYSTICK_ADC, ADC_ATTEN_DB_12);
     adc1_config_width(ADC_WIDTH_MAX);
     return ESP_OK;
-}
-
-int read_joystick(void)
-{
-    //if( esp_timer_get_time() >= t_2 + interval_t_2 )            // buffer circular para ir actualizando las 10 muestras    
-    //t_2 = esp_timer_get_time();
-    int averaged_reading;
-    int new_reading;
-    int i_adc_buffer_write;
-
-    new_reading = adc1_get_raw(ADC1_CHANNEL_4);
-    //ESP_LOGI(TAG, "Current raw joystick reading: %d\n", new_reading);
-    averaged_reading = adc_mean + ((new_reading - adc_buffer[i_adc_buffer_read])/ADC_BUFFER_SIZE); // algoritmo de media móvil que emplea el valor de la media de la iteración previa
-    //ESP_LOGI(TAG, "Current averaged reading: %d\n", new_reading);
-    i_adc_buffer_write = i_adc_buffer_read;
-    
-    i_adc_buffer_read++;
-    if( i_adc_buffer_read >= 10 ) {
-        i_adc_buffer_read = 0;
-    }
-    //ESP_LOGI(TAG, "Current array element to write: %d\n", i_adc_buffer_write);
-    adc_buffer[i_adc_buffer_write] = new_reading;
-    
-    return averaged_reading;
 }
 
 //-------------- FUNCIONES DE SERVO ---------------//
@@ -161,7 +155,7 @@ esp_err_t init_pwm(void)
     channelConfig_servo.channel = LEDC_CHANNEL_0;
     channelConfig_servo.intr_type = LEDC_INTR_DISABLE;
     channelConfig_servo.timer_sel = LEDC_TIMER_0;
-    channelConfig_servo.duty = duty_cycle;
+    channelConfig_servo.duty = DUTY_INITIAL;
     ledc_channel_config(&channelConfig_servo);
 
     ledc_timer_config_t timerConfig_servo = {0};
@@ -257,7 +251,7 @@ void app_main(void)
     init_led();
 
     //-------------- BUTTON SETUP ---------------//
-    init_button();
+    init_buttons();
 
     //-------------- MPU SETUP ---------------//
     init_mpu();
