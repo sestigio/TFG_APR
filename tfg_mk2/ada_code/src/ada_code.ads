@@ -2,21 +2,28 @@
 with System;
 with Interfaces;
 with Interfaces.C;
+with Unchecked_Conversion;
 
 package Ada_Code 
    with Elaborate_Body -- Para elaborar el body justo después de la especificación, inicializando así las variables que tiene después del begin y evitando que el código en C acceda antes a ellas
 is
 
+-- Tipos de variable -------------------------------------
 
---use type Interfaces.C.int;
---use type Interfaces.Unsigned_8;
+use type Interfaces.Unsigned_8;
 use type Interfaces.Integer_64;
+use type Interfaces.Integer_16;
 
-t_1 : Interfaces.Integer_64 := 0;
-t_1_interval : Interfaces.Integer_64 := 400000;
+subtype UByte_t is Interfaces.Unsigned_8;
+subtype UWord_t is Interfaces.Unsigned_16;
 
+subtype Byte_t is Interfaces.Integer_8;
+subtype Word_t is Interfaces.Integer_16;
 
-type general_buffer is array (0 .. 13) of Integer;
+type UByte_buffer14_t is array (0 .. 13) of UByte_t;
+type UByte_buffer2_t is array (0 .. 1) of UByte_t;
+
+type buffer_mobile_mean_t is array (0 .. 9) of Integer;
 
 type states_e is (NONE, STANDBY, MANUAL, AUTOMATIC);
 for states_e'Size use Interfaces.C.int'Size;
@@ -30,7 +37,18 @@ type gyro_states_e is (GYRO_NORMAL, GYRO_REDUNDANT);
 for gyro_states_e'Size use Interfaces.C.int'Size;
 for gyro_states_e use (GYRO_NORMAL => 0, GYRO_REDUNDANT => 1);
 
--- Variables exportadas a C
+-- Variables disponibles solo en Ada -------------------------------------
+
+duty_cycle : Integer range 0 .. 600;
+
+buffer_mobile_mean : buffer_mobile_mean_t;
+
+index10_read : Integer range 0 .. 9;
+
+t_1 : Interfaces.Integer_64;
+t_1_interval : Interfaces.Integer_64;
+
+-- Variables exportadas a C -------------------------------------
 
 prior_state : states_e := NONE
    with Export, Convention => C;
@@ -41,18 +59,11 @@ servo_state : servo_states_e := SERVO_FULL
 gyro_state : gyro_states_e := GYRO_NORMAL
    with Export, Convention => C;
 
-duty_cycle : Integer range 0 .. 600;
-
-mobile_mean : Integer range 0 .. 4600 -- := 3600  -- creo que 4600 era más del máximo observado
+mobile_mean : Integer range 0 .. 4600
    with Export, Convention => C;
 
 servo_bearing : Integer range -100 .. 100
    with Export, Convention => C;
-
-type buffer_mobile_mean_t is array (0 .. 9) of Integer;
-buffer_mobile_mean : buffer_mobile_mean_t;-- := (3600, 3600, 3600, 3600, 3600, 3600, 3600, 3600, 3600, 3600);
-
-index10_read : Integer range 0 .. 9;
 
 -- Variables importadas de C
 
@@ -95,9 +106,13 @@ ADC_BUFFER_SIZE : constant Integer
 PIN_JOYSTICK_ADC : constant Integer
    with Import, Convention => C, External_Name => "PIN_JOYSTICK_ADC";
 
--- Funciones auxiliares de C que son llamadas en Ada
+-- Funciones de los periféricos, algunas importadas de C -------------------------------------
 
+-- FUNCIONES MISCELÁNEAS
 procedure ada_esp_log (debug_code : Integer)
+   with Import, Convention => C;
+
+procedure ada_esp_log_gyro(x : Float; y : Float; z : Float; t : Float; gx : Float; gy : Float; gz : Float)
    with Import, Convention => C;
 
 function esp_timer_get_time return Interfaces.Integer_64
@@ -106,40 +121,41 @@ function esp_timer_get_time return Interfaces.Integer_64
 procedure vTaskDelay (ticks : Interfaces.Unsigned_32)
    with Import, Convention => C, External_Name => "vTaskDelay";
 
--- LED
+-- FUNCIONES DE LED
 
 procedure gpio_set_level (gpio_num : Integer; level : Boolean)
    with Import, Convention => C;
 
--- BOTÓN
+-- FUNCIONES DE BOTÓN
 
 
 
--- JOYSTICK
+-- FUNCIONES DE JOYSTICK
 
 function adc1_get_raw(adc_channel_num : Integer) return Integer
    with Import, Convention => C;
 
 function reading_mobile_mean return Integer;
 
--- SERVO
+-- FUNCIONES DE SERVO
 
 procedure operate_servo (current_servo_state : servo_states_e);
 
 procedure set_pwm_duty (duty : Integer)
    with Import, Convention => C;
 
--- MPU
+-- FUNCIONES DE MPU
 
---procedure operate_mpu;
+function To_Word is new Unchecked_Conversion
+      (Source => UByte_buffer2_t, 
+       Target => Word_t);
+function process_mpu_Word (input_buffer : UByte_buffer14_t; LSB_in : Natural; MSB_in : Natural) return Word_t;
+procedure operate_mpu;
 
---procedure mpuReadfromReg (register : Integer; read_buffer : general_buffer; length : Integer)
---   with Import, Convention => C;
+procedure mpuReadfromReg (register : Integer; read_buffer : UByte_buffer14_t; length : Natural)
+   with Import, Convention => C, External_Name => "mpuReadfromReg";
 
---procedure mpuWriteReg (register : Interfaces.Unsigned_8 ; data: Interfaces.Unsigned_8)
---   with Import, Convention => C;
-
--- ESTADOS
+-- FUNCIONES DE ESTADO
 
 procedure process_Standby_state;
 
@@ -148,12 +164,12 @@ procedure process_Manual_state;
 --procedure process_Automatic_state;
 
 
--- Auxiliary Ada function to be called from C at initialization
+-- Función auxiliar de Ada para ser llamada en C antes del bucle -------------------------------------
 
 procedure ada_auxiliary_init
    with Export, Convention => C, External_Name => "ada_auxiliary_init";
 
--- Main Ada function to be called from C in loop
+-- Función principal de Ada para ser llamada en C en el bucle -------------------------------------
 procedure ada_code_exec
    with Export, Convention => C, External_Name => "ada_code_exec";
 

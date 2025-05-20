@@ -1,204 +1,307 @@
-
 package body Ada_Code is
 
+   -- FUNCIONES DE BOTÓN
 
+   -- FUNCIONES DE JOYSTICK
 
+   function reading_mobile_mean return Integer is
 
--- BOTÓN
-
-
-
--- JOYSTICK
-
-
-function reading_mobile_mean return Integer is
-
-   averaged_reading, new_reading, index10_write  : Integer;
+      averaged_reading, new_reading, index10_write : Integer;
    begin
       new_reading := adc1_get_raw (PIN_JOYSTICK_ADC);
-      averaged_reading := mobile_mean + ((new_reading - buffer_mobile_mean(index10_read))/ADC_BUFFER_SIZE);
+      averaged_reading :=
+        mobile_mean
+        + ((new_reading - buffer_mobile_mean (index10_read))
+           / ADC_BUFFER_SIZE);
 
       index10_write := index10_read;
-      buffer_mobile_mean(index10_write) := new_reading;
+      buffer_mobile_mean (index10_write) := new_reading;
       index10_read := (index10_read + 1) mod 10;
-      
-   return averaged_reading;
 
-end reading_mobile_mean;
+      return averaged_reading;
 
--- SERVO
+   end reading_mobile_mean;
 
-procedure operate_servo (current_servo_state : servo_states_e) is
+   -- FUNCIONES DE SERVO
 
-   --max_duty_cycle : constant := 490;
-   --min_duty_cycle : constant := 110;
+   procedure operate_servo (current_servo_state : servo_states_e) is
 
-   max_mean_reading : constant := 4092;
-   min_mean_reading : constant := 0; -- correspondiente a 120 grados del potenciometro (2/5 del arco de 300 grados)desde el tope max
-                                          -- 4092 - 1637 = 2455; (4092+2455)/2 = 3274; 4092-3274=818
-   duty_cycle_difference : constant := 190;
-   duty_cycle_limit_correction : Integer;
+      max_duty_cycle : constant Integer := 490;
+      min_duty_cycle : constant Integer := 110;
+
+      max_mean_reading : constant Integer := 3500; -- 
+      min_mean_reading : constant Integer :=
+        700; -- correspondiente a 120 grados del potenciometro (2/5 del arco de 300 grados)desde el tope max
+      -- 4092 - 1637 = 2455; (4092+2455)/2 = 3274; 4092-3274=818
+
+      duty_cycle_half_difference   : constant Integer :=
+        (max_duty_cycle - min_duty_cycle) / 2;
+      duty_cycle_mean              : constant Integer :=
+        (max_duty_cycle + min_duty_cycle) / 2;
+      mean_reading_half_difference : constant Integer :=
+        (max_mean_reading - min_mean_reading) / 2;
+      mean_reading_mean            : constant Integer :=
+        (max_mean_reading + min_mean_reading) / 2;
+
+      duty_cycle_limit_correction : Integer;
 
    begin
 
-   mobile_mean := reading_mobile_mean;
-   if    mobile_mean > max_mean_reading then
-      mobile_mean := max_mean_reading;
-   elsif mobile_mean < min_mean_reading then
-      mobile_mean := min_mean_reading;
-   end if;
+      mobile_mean := reading_mobile_mean;
+      if mobile_mean > max_mean_reading then
+         mobile_mean := max_mean_reading;
+      elsif mobile_mean < min_mean_reading then
+         mobile_mean := min_mean_reading;
+      end if;
 
-   if(current_servo_state = SERVO_RESTRICTED) then
-      duty_cycle_limit_correction := 60; -- 190 corresponde a una limitación de 45 º de servo
-   else
-      duty_cycle_limit_correction := 0;
-   end if;
-   
-   ada_esp_log (102); -- Mostrar nueva media móvil
-   duty_cycle := ((mobile_mean-2046) * (duty_cycle_difference - duty_cycle_limit_correction))/4092 + 110; -- 120 grados (rango de mov del palillo) es al rango total del pot lo que 1636 a 4096
-                                                         
+      if (current_servo_state = SERVO_RESTRICTED) then
+         duty_cycle_limit_correction :=
+           95; -- 190 corresponde a una limitación de 45 º de servo
 
-   set_pwm_duty(duty_cycle);
-   --servo_bearing := (mobile_mean-1636-1227) * 90 / 1227; -- 2454/2 = 1227
-   servo_bearing := (duty_cycle-300) * 90 / 190;
-   ada_esp_log (103); -- Mostrar ángulo del servo
+      else
+         duty_cycle_limit_correction := 0;
+      end if;
 
-end operate_servo;
+      ada_esp_log (102); -- Mostrar nueva media móvil
+      duty_cycle :=
+        ((mobile_mean - mean_reading_mean)
+         * (duty_cycle_half_difference - duty_cycle_limit_correction))
+        / mean_reading_half_difference
+        + duty_cycle_mean; -- 120 grados (rango de mov del palillo) es al rango total del pot lo que 1636 a 4096
 
--- MPU
+      set_pwm_duty (duty_cycle);
+      --servo_bearing := (mobile_mean-1636-1227) * 90 / 1227; -- 2454/2 = 1227
+      servo_bearing :=
+        (duty_cycle - duty_cycle_mean) * 90 / duty_cycle_half_difference;
+      ada_esp_log (103); -- Mostrar ángulo del servo
 
---procedure operate_mpu;
+   end operate_servo;
 
---procedure mpuReadfromReg (register : Integer; read_buffer : general_buffer; length : Integer)
---   with Import, Convention => C;
+   -- FUNCIONES DE MPU
 
---procedure mpuWriteReg (register : Interfaces.Unsigned_8 ; data: Interfaces.Unsigned_8)
---   with Import, Convention => C;
+   function process_mpu_Word
+     (input_buffer : UByte_buffer14_t; LSB_in : Natural; MSB_in : Natural)
+      return Word_t
+   is
 
--- ESTADOS
+      temp_buffer : UByte_buffer2_t;
 
-procedure process_Standby_state is
    begin
 
-   -- Inicializar estado nuevo
-   if prior_state /= current_state then
-      prior_state := current_state;
-      ada_esp_log (101);
-      gpio_set_level (PIN_LED_AMARILLO, True);
-   end if;
+      temp_buffer (1) := input_buffer (LSB_in);
+      temp_buffer (0) := input_buffer (MSB_in);
 
-   -- Proceso interno del interno
-   vTaskDelay (1);
+      -- Direct conversion from the array to Unsigned_16
+      return To_Word (temp_buffer);
 
-   -- Revisar condiciones de transición
-   if state_change and button1_pressed then
-      current_state := MANUAL;
-      state_change := false;
-      button1_pressed := false;
-   end if;
+   end process_mpu_Word;
 
-   -- Resetear estado viejo
-   if prior_state /= current_state then
-      gpio_set_level (PIN_LED_AMARILLO, False);
-   end if;
+   procedure operate_mpu is
 
-end process_Standby_state;
+      read_buffer : UByte_buffer14_t;
 
-procedure process_Manual_state is
+      raw_x_acceleration, raw_y_acceleration, raw_z_acceleration : Word_t;
+      raw_temperature                                            : Word_t;
+      raw_x_angular_acceleration,
+      raw_y_angular_acceleration,
+      raw_z_angular_acceleration                                 : Word_t;
+
+      x_acceleration, y_acceleration, z_acceleration                         :
+        Float;
+      temperature                                                            :
+        Float;
+      x_angular_acceleration, y_angular_acceleration, z_angular_acceleration :
+        Float;
+
    begin
 
-   -- Inicializar estado nuevo
-    
-   if prior_state /= current_state then
-      prior_state := current_state;
-      ada_esp_log (101);
-      gpio_set_level(PIN_LED_VERDE, True);
-   end if;
+      mpuReadfromReg (16#3B#, read_buffer, 14);
+      ada_esp_log (105);
 
-   -- Proceso interno del interno
+      raw_x_acceleration := process_mpu_Word
+          (input_buffer => read_buffer, LSB_in => 0, MSB_in => 1);
+      raw_y_acceleration := process_mpu_Word
+          (input_buffer => read_buffer, LSB_in => 2, MSB_in => 3);
+      raw_z_acceleration := process_mpu_Word
+          (input_buffer => read_buffer, LSB_in => 4, MSB_in => 5);
+      raw_temperature := process_mpu_Word
+          (input_buffer => read_buffer, LSB_in => 6, MSB_in => 7);
+      raw_x_angular_acceleration := process_mpu_Word
+          (input_buffer => read_buffer, LSB_in => 8, MSB_in => 9);
+      raw_y_angular_acceleration := process_mpu_Word
+          (input_buffer => read_buffer, LSB_in => 10, MSB_in => 11);
+      raw_z_angular_acceleration := process_mpu_Word
+          (input_buffer => read_buffer, LSB_in => 12, MSB_in => 13);
+      ada_esp_log (106);
 
-   if esp_timer_get_time >= t_1 + t_1_interval then
+      x_acceleration := Float (raw_x_acceleration) / 16384.0;
+      y_acceleration := Float (raw_y_acceleration) / 16384.0;
+      z_acceleration := Float (raw_z_acceleration) / 16384.0;
+      temperature := Float (raw_temperature) / 340.0 + 36.53;
+      x_angular_acceleration := Float (raw_x_angular_acceleration) / 131.0;
+      y_angular_acceleration := Float (raw_y_angular_acceleration) / 131.0;
+      z_angular_acceleration := Float (raw_z_angular_acceleration) / 131.0;
 
-      t_1 := esp_timer_get_time;
-      case servo_state is
-         when SERVO_FULL =>
-            operate_servo (SERVO_FULL);
-         when SERVO_RESTRICTED =>
-            operate_servo (SERVO_RESTRICTED);
-         when SERVO_REDUNDANT =>
-            null;
-      end case;
+      ada_esp_log_gyro
+        (x  => x_acceleration,
+         y  => y_acceleration,
+         z  => z_acceleration,
+         t  => temperature,
+         gx => x_angular_acceleration,
+         gy => y_angular_acceleration,
+         gz => z_angular_acceleration);
+
+   end operate_mpu;
+
+   --procedure operate_mpu;
+
+   --procedure mpuReadfromReg (register : Integer; read_buffer : UByte_buffer14_t; length : Integer)
+   --   with Import, Convention => C;
+
+   --procedure mpuWriteReg (register : Interfaces.Unsigned_8 ; data: Interfaces.Unsigned_8)
+   --   with Import, Convention => C;
+
+   -- FUNCIONES DE ESTADO
+
+   procedure process_Standby_state is
+   begin
+
+      -- Inicializar estado nuevo
+      if prior_state /= current_state then
+         prior_state := current_state;
+         ada_esp_log (101);
+         gpio_set_level (PIN_LED_AMARILLO, True);
+      end if;
+
+      -- Proceso interno del estado
       vTaskDelay (1);
 
-   end if;
+      -- Revisar condiciones de transición
+      if state_change and button1_pressed then
+         current_state := MANUAL;
+         state_change := false;
+         button1_pressed := false;
+      end if;
 
-   -- Revisar condiciones de transición
+      -- Resetear estado viejo
+      if prior_state /= current_state then
+         gpio_set_level (PIN_LED_AMARILLO, False);
+      end if;
 
-   if state_change and button1_pressed then
-      current_state := STANDBY;
-      state_change := false;
-      button1_pressed := false;
+   end process_Standby_state;
 
-   elsif button2_pressed then
-      button2_pressed := False;
-      case servo_state is
-         when SERVO_FULL =>
-            servo_state := SERVO_RESTRICTED;
-            gpio_set_level(PIN_LED_ROJO, True);
-         when SERVO_RESTRICTED =>
-            servo_state := SERVO_FULL;
-            gpio_set_level(PIN_LED_ROJO, False);
-         when SERVO_REDUNDANT =>
-            null;
-      end case;
-      ada_esp_log (104);
-   end if;
+   procedure process_Manual_state is
+   begin
 
-   if prior_state /= current_state then
-      servo_state := SERVO_FULL;
-      ada_esp_log (102);
-      gpio_set_level (PIN_LED_VERDE, False);
-      gpio_set_level(PIN_LED_ROJO, False);
-      set_pwm_duty (0);
-   end if;
+      -- Inicializar estado nuevo
 
-end process_Manual_state;
+      if prior_state /= current_state then
+         prior_state := current_state;
+         ada_esp_log (101);
+         gpio_set_level (PIN_LED_VERDE, True);
+      end if;
 
--- DECLARACIÓN INICIAL
+      -- Proceso interno del interno
 
-procedure ada_auxiliary_init is
+      if esp_timer_get_time >= t_1 + t_1_interval then
+
+         t_1 := esp_timer_get_time;
+         case servo_state is
+            when SERVO_FULL =>
+               operate_servo (SERVO_FULL);
+               operate_mpu;
+               --gpio_set_level(PIN_LED_ROJO, False);
+
+            when SERVO_RESTRICTED =>
+               operate_servo (SERVO_RESTRICTED);
+               operate_mpu;
+               --gpio_set_level(PIN_LED_ROJO, True);
+
+            when SERVO_REDUNDANT =>
+               null;
+         end case;
+         vTaskDelay (1);
+
+      end if;
+
+      -- Revisar condiciones de transición
+
+      if state_change and button1_pressed then
+         current_state := STANDBY;
+         state_change := false;
+         button1_pressed := false;
+
+      elsif button2_pressed then
+         button2_pressed := False;
+         case servo_state is
+            when SERVO_FULL =>
+               servo_state := SERVO_RESTRICTED;
+               gpio_set_level (PIN_LED_ROJO, True);
+
+            when SERVO_RESTRICTED =>
+               servo_state := SERVO_FULL;
+               gpio_set_level (PIN_LED_ROJO, False);
+
+            when SERVO_REDUNDANT =>
+               null;
+         end case;
+         ada_esp_log (104);
+      end if;
+
+      if prior_state /= current_state then
+         servo_state := SERVO_FULL;
+         ada_esp_log (102);
+         gpio_set_level (PIN_LED_VERDE, False);
+         gpio_set_level (PIN_LED_ROJO, False);
+         set_pwm_duty (0);
+      end if;
+
+   end process_Manual_state;
+
+   -- FUNCIONES AUXILIAR DE INICIALIZACIÓN
+
+   procedure ada_auxiliary_init is
 
    begin
-   null;
+      null;
    --for I in buffer_mobile_mean'Range loop
    --   buffer_mobile_mean (I) := Ada_Code.mobile_mean;
    --end loop;
 
-end ada_auxiliary_init;
+   end ada_auxiliary_init;
 
-procedure ada_code_exec is
-   
+   -- FUNCIÓN PRINCIPAL DEL LOOP
+
+   procedure ada_code_exec is
+
    begin
 
-   case current_state is
-      when STANDBY =>
-         process_Standby_state;
-      when MANUAL =>
-         process_Manual_state;
-      --when AUTOMATIC =>
-      --   ada_esp_log (100); -- error code for unknown state
-         
-         --process_Automatic_state;
-      when others =>
-         ada_esp_log (100); -- error code for unknown state
-   end case;
-end ada_code_exec;
+      case current_state is
+         when STANDBY =>
+            process_Standby_state;
+
+         when MANUAL =>
+            process_Manual_state;
+            --when AUTOMATIC =>
+            --   ada_esp_log (100); -- error code for unknown state
+
+            --process_Automatic_state;
+
+         when others =>
+            ada_esp_log (100); -- error code for unknown state
+      end case;
+   end ada_code_exec;
 
 begin
 
-   --null;
-   mobile_mean := 3600;
-   buffer_mobile_mean := (others => mobile_mean);
+   -- INICIALIZACIÓN DE VARIABLES
 
+   --null;
+
+   t_1 := 0;
+   t_1_interval := 400000;
+
+   mobile_mean := 1690;
+   buffer_mobile_mean := (others => mobile_mean);
 
 end Ada_Code;

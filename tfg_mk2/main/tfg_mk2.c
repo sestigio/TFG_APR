@@ -12,7 +12,7 @@
 
 #include <ada_hal.h>
 
-#define DUTY_INITIAL 307
+#define DUTY_INITIAL 307 // Para configurar PWM del Servo
 
 const __uint8_t MPU_ADDR = 0x68;
 const int I2C_NUM = 0;
@@ -27,25 +27,17 @@ const int ADC_BUFFER_SIZE = 10;
 const int PIN_BUTTON1 = 6;
 const int PIN_BUTTON2 = 7;
 
-int frequency = 50;         //declaración variables SERVO
-// int xTimer_interval = 100;
-// int timerId = 1;
-// TimerHandle_t xTimer;
-// uint64_t t_1;
-// uint64_t t_2;
-uint64_t t_Intr1;
-uint64_t t_Intr2;
-// int interval_t_1 = 100000; // Intervalo en us para calcular media ponderada de joystick y transmitir al servo
-int interval_t_Intr1 = 250000;
-//int adc_buffer[10] = {2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210, 2210}; // Valor de servo horizontal
-//int adc_mean = 2210;
-//int i_adc_buffer_read = 0; // Índice de buffer de la lectura más antigua del joystick
+int frequency = 50; // Para configurar PWM del Servo
 
-static const char* TAG = "TFG_Main";
+uint64_t t_Intr1 = 0;
+uint64_t t_Intr2 = 0;
+int interval_t_Intr1 = 250000; // Para evitar los rebotes delbotón en la interrupción
 
 bool state_change = false;
 bool button1_pressed = false;
 bool button2_pressed = false;
+
+static const char* TAG = "TFG_Main";
 
 void __gnat_last_chance_handler(void)
 {
@@ -73,9 +65,24 @@ void ada_esp_log(int debug_code)
         break;
     case 104:
         ESP_LOGI(TAG, "Current servo state: %d\n", servo_state);
+        break;
+    case 105:
+        ESP_LOGI(TAG, "MPU has been read");
+        break;
+    case 106:
+        ESP_LOGI(TAG, "MPU reading has been processed");
+        break;
+    case 107:
+        ESP_LOGI(TAG, "MPU reading has been computed");
+        break;
     default:
         break;
     }
+}
+
+void ada_esp_log_gyro(float x, float y, float z, float t, float gx, float gy, float gz)
+{
+    ESP_LOGI(TAG, "\nx=%.2f , y=%.2f , z=%.2f\nT=%.2f\nGx=%.2f , Gy=%.2f , Gz=%.2f\n", x, y, z, t, gx, gy, gz);
 }
 
 //-------------- FUNCIONES DE LED ---------------//
@@ -84,7 +91,7 @@ esp_err_t init_led(void)
 {
     gpio_config_t pGPIOConfig =
     {
-        .pin_bit_mask = ((1ULL<<PIN_LED_AMARILLO) | (1ULL<<PIN_LED_VERDE)),                       /*!< GPIO pin: set with bit mask, each bit maps to a GPIO */
+        .pin_bit_mask = ((1ULL<<PIN_LED_ROJO) | (1ULL<<PIN_LED_AMARILLO) | (1ULL<<PIN_LED_VERDE)),                       /*!< GPIO pin: set with bit mask, each bit maps to a GPIO */
         .mode = GPIO_MODE_OUTPUT,               /*!< GPIO mode: set input/output mode                     */
         .pull_up_en = GPIO_PULLUP_ENABLE,           /*!< GPIO pull-up                                         */
         .pull_down_en = GPIO_PULLDOWN_DISABLE, /*!< GPIO pull-down                                       */
