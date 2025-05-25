@@ -212,16 +212,16 @@ package body Ada_Code is
 
    procedure inaWriteReg (ina_register : UByte_t; write_data : in UByte_buffer_t) is
    
-      write_buffer : UByte_buffer_t (1 .. 3);  -- writeBuf[len+1];
+      write_buffer : UByte_buffer_t (0 .. write_data'Length);  -- writeBuf[len+1];
 
    begin
       
-      write_buffer(1) := ina_register;
-      write_buffer(2 .. 3) := write_data;
+      write_buffer(0) := ina_register;
+      write_buffer(1 .. write_data'Length) := write_data;
       i2c_master_write_to_device (i2c_num => I2C_NUM, 
          slave_addr => INA_ADDR, 
          write_array => write_buffer, 
-         write_length => 3, 
+         write_length => write_data'Length, 
          ticks_to_wait => 1000);
 
    end inaWriteReg;
@@ -237,23 +237,27 @@ package body Ada_Code is
    trimmed_c3_bus_voltage : UWord_t;
 
    c3_shunt_voltage : Float;
+   c3_current : Float;
    c3_bus_voltage : Float;
 
    begin
 
-   inaReadfromReg (ina_register => 16#05#, read_data => read_buffer, read_data_length => 4);
+   inaReadfromReg (ina_register => 16#05#, read_data => read_buffer, read_data_length => 2);
    
    raw_c3_shunt_voltage := process_mpu_Word
           (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
    trimmed_c3_shunt_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_shunt_voltage), 3);
    c3_shunt_voltage := Float(UWord_to_Word(trimmed_c3_shunt_voltage)) * 0.04; -- en mV
+   c3_current := c3_shunt_voltage * 10.0;
+
+   inaReadfromReg (ina_register => 16#06#, read_data => read_buffer, read_data_length => 2);
    
    raw_c3_bus_voltage := process_mpu_Word
-          (input_buffer => read_buffer, LSB_in => 3, MSB_in => 4);
+          (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
    trimmed_c3_bus_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_bus_voltage), 3);
    c3_bus_voltage := Float(UWord_to_Word(trimmed_c3_bus_voltage)) * 0.008; -- en V
 
-   ada_esp_log_ina (c3_shunt_voltage => c3_shunt_voltage, c3_bus_voltage => c3_bus_voltage);
+   ada_esp_log_ina (c3_shunt_voltage => c3_shunt_voltage, c3_current => c3_current, c3_bus_voltage => c3_bus_voltage);
 
    end operate_ina;
 
@@ -356,7 +360,7 @@ package body Ada_Code is
 
    end process_Manual_state;
 
-   -- FUNCIONES AUXILIAR DE INICIALIZACIÓN
+   -- FUNCIONES AUXILIARES DE INICIALIZACIÓN
 
    procedure ada_auxiliary_init is
 
@@ -367,6 +371,30 @@ package body Ada_Code is
    --end loop;
 
    end ada_auxiliary_init;
+
+   procedure ada_init_mpu is
+   begin
+
+      mpuWriteReg(16#6B#, 0);  -- MPU configuration
+      mpuWriteReg(16#19#, 7);  -- sample rate 1KHz
+      mpuWriteReg(16#1C#, 0);  -- ACC FS Range ±2g
+      mpuWriteReg(16#1B#, 0);  -- GYR FS Range ±250º/s
+      ada_esp_log (108);
+
+   end ada_init_mpu;
+
+   procedure ada_init_ina is
+
+      data : constant UByte_buffer_t := (1 => 21, 2 => 111);
+
+   begin
+
+                      -- 0 001 010 1 = 21 : Canal3, 16 muestras, 2ms para bus
+                      -- 01 101 111 = 111 : 2ms para shunt, modo continua shunt y bus
+      inaWriteReg(16#00#, data);
+      ada_esp_log (109);
+
+   end ada_init_ina;
 
    -- FUNCIÓN PRINCIPAL DEL LOOP
 

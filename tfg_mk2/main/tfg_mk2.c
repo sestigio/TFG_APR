@@ -76,6 +76,12 @@ void ada_esp_log(int debug_code)
     case 107:
         ESP_LOGI(TAG, "MPU reading has been computed");
         break;
+    case 108:
+        ESP_LOGI(TAG, "MPU initialized successfully");
+        break;
+    case 109:
+        ESP_LOGI(TAG, "INA initialized successfully");
+        break;
     default:
         break;
     }
@@ -86,9 +92,9 @@ void ada_esp_log_gyro(float x, float y, float z, float t, float gx, float gy, fl
     ESP_LOGI(TAG, "\nx=%.2f , y=%.2f , z=%.2f\nT=%.2f\nGx=%.2f , Gy=%.2f , Gz=%.2f\n", x, y, z, t, gx, gy, gz);
 }
 
-void ada_esp_log_ina(float c3_shunt_voltage, float c3_bus_voltage)
+void ada_esp_log_ina(float c3_shunt_voltage, float c3_current, float c3_bus_voltage)
 {
-    ESP_LOGI(TAG, "\nShunt voltage = %.3f mV , Bus voltage = %.3f V\n", c3_shunt_voltage, c3_bus_voltage);
+    ESP_LOGI(TAG, "\nShunt voltage = %.3f mV , Shunt Current = %.3f mA , Bus voltage = %.3f V\n", c3_shunt_voltage, c3_current, c3_bus_voltage);
 }
 
 //-------------- FUNCIONES DE LED ---------------//
@@ -155,6 +161,7 @@ esp_err_t init_adc(void)
 {
     adc1_config_channel_atten(PIN_JOYSTICK_ADC, ADC_ATTEN_DB_12);
     adc1_config_width(ADC_WIDTH_MAX);
+    ESP_LOGI(TAG, "ADC setup completed\n");
     return ESP_OK;
 }
 
@@ -207,17 +214,19 @@ static esp_err_t i2c_master_init(void)
     return i2c_driver_install(i2c_master_port, conf.mode, 0, 0, 0);
 }
 
+/*
 esp_err_t init_mpu(void)
 {
     uint8_t data[1];
     ESP_ERROR_CHECK(i2c_master_init());
     ESP_LOGI(TAG, "I2C initialized successfully");
-    mpuReadfromReg(0x75, data, 1);
+    //mpuReadfromReg(0x75, data, 1);
     ESP_LOGI(TAG, "%X", data[0]);
-    mpuWriteReg(0x6B, 0); // MPU configuration
-    mpuWriteReg(0x19, 7); // sample rate 1KHz
-    mpuWriteReg(0x1C, 0);  // ACC FS Range ±2g
-    mpuWriteReg(0x1B, 0);  // GYR FS Range ±250º/s
+    //mpuWriteReg(0x6B, 0); // MPU configuration
+    //mpuWriteReg(0x19, 7); // sample rate 1KHz
+    //mpuWriteReg(0x1C, 0);  // ACC FS Range ±2g
+    //mpuWriteReg(0x1B, 0);  // GYR FS Range ±250º/s
+    ESP_LOGI(TAG, "MPU initialized successfully");
 
     return ESP_OK;
 }
@@ -227,11 +236,14 @@ esp_err_t init_mpu(void)
 esp_err_t init_ina(void)
 {
     uint8_t data[2];
-    data[1] := 21;  // 0 001 010 1 = 21 : Canal3, 16 muestras, 2ms para bus
-    data[0] := 111; // 01 101 111 = 111 : 2ms para shunt, modo continua shunt y bus
-    inaWriteReg(0x00, data);
+    data[1] = 21;  // 0 001 010 1 = 21 : Canal3, 16 muestras, 2ms para bus
+    data[0] = 111; // 01 101 111 = 111 : 2ms para shunt, modo continua shunt y bus
+    //inaWriteReg(0x00, data, 2);
     ESP_LOGI(TAG, "INA initialized successfully");
+
+    return ESP_OK;
 }
+    */
 
 //-------------- FUNCIÓN APP_MAIN ---------------//
 
@@ -244,7 +256,8 @@ void app_main(void)
     init_buttons();
 
     //-------------- MPU SETUP ---------------//
-    init_mpu();
+    i2c_master_init();
+    //init_mpu();
 
     //-------------- SERVO SETUP ---------------//
     init_pwm();
@@ -253,7 +266,7 @@ void app_main(void)
     init_adc();
 
     //-------------- INA SETUP ---------------//
-    init_ina();
+    //init_ina();
 
     // Call Ada elaboration code and auxiliary Ada initialization//
     
@@ -261,6 +274,10 @@ void app_main(void)
 
     //ada_auxiliary_init();
     
+    ada_init_mpu();
+
+    ada_init_ina();
+
     // ------------------------- //
 
     while (1)

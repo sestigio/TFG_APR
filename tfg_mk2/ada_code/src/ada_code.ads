@@ -126,7 +126,7 @@ procedure ada_esp_log (debug_code : Integer)
 procedure ada_esp_log_gyro(x : Float; y : Float; z : Float; t : Float; gx : Float; gy : Float; gz : Float)
    with Import, Convention => C;
 
-procedure ada_esp_log_ina(c3_shunt_voltage : Float; c3_bus_voltage : Float)
+procedure ada_esp_log_ina(c3_shunt_voltage : Float; c3_current : Float; c3_bus_voltage : Float)
    with Import, Convention => C;
 
 function esp_timer_get_time return Interfaces.Integer_64
@@ -193,11 +193,11 @@ procedure operate_mpu;
 
 -- FUNCIONES DE INA
 
-procedure inaReadfromReg (ina_register : UByte_t; read_data : in out UByte_buffer_t; read_data_length : UByte_t)
-   with Export, Convention => C, External_Name => "inaReadfromReg";
+procedure inaReadfromReg (ina_register : UByte_t; read_data : in out UByte_buffer_t; read_data_length : UByte_t);
+   --with Export, Convention => C, External_Name => "inaReadfromReg";
 
-procedure inaWriteReg (ina_register : UByte_t; write_data : in UByte_buffer_t)
-   with Export, Convention => C, External_Name => "inaWriteReg";
+procedure inaWriteReg (ina_register : UByte_t; write_data : in UByte_buffer_t);
+   --with Export, Convention => C, External_Name => "inaWriteReg";
 
 -- FUNCIONES DE ESTADO
 
@@ -212,6 +212,12 @@ procedure process_Manual_state;
 
 procedure ada_auxiliary_init
    with Export, Convention => C, External_Name => "ada_auxiliary_init";
+
+procedure ada_init_mpu
+   with Export, Convention => C, External_Name => "ada_init_mpu";
+
+procedure ada_init_ina
+   with Export, Convention => C, External_Name => "ada_init_ina";
 
 -- Función principal de Ada para ser llamada en C en el bucle -------------------------------------
 procedure ada_code_exec
