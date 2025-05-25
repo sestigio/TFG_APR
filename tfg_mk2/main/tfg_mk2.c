@@ -15,6 +15,7 @@
 #define DUTY_INITIAL 307 // Para configurar PWM del Servo
 
 const __uint8_t MPU_ADDR = 0x68;
+const __uint8_t INA_ADDR = 0x40;
 const int I2C_NUM = 0;
 const int PIN_LED_VERDE = 10;
 const int PIN_LED_AMARILLO = 1;
@@ -85,6 +86,11 @@ void ada_esp_log_gyro(float x, float y, float z, float t, float gx, float gy, fl
     ESP_LOGI(TAG, "\nx=%.2f , y=%.2f , z=%.2f\nT=%.2f\nGx=%.2f , Gy=%.2f , Gz=%.2f\n", x, y, z, t, gx, gy, gz);
 }
 
+void ada_esp_log_ina(float c3_shunt_voltage, float c3_bus_voltage)
+{
+    ESP_LOGI(TAG, "\nShunt voltage = %.3f mV , Bus voltage = %.3f V\n", c3_shunt_voltage, c3_bus_voltage);
+}
+
 //-------------- FUNCIONES DE LED ---------------//
 
 esp_err_t init_led(void)
@@ -130,7 +136,7 @@ esp_err_t init_buttons(void)
     {
         .pin_bit_mask = ((1ULL<<PIN_BUTTON1) | (1ULL<<PIN_BUTTON2)),                       /*!< GPIO pin: set with bit mask, each bit maps to a GPIO */
         .mode = GPIO_MODE_INPUT,               /*!< GPIO mode: set input/output mode                     */
-        .pull_up_en = GPIO_PULLUP_DISABLE,           /*!< GPIO pull-up                                         */
+        .pull_up_en = GPIO_PULLUP_ENABLE,           /*!< GPIO pull-up                                         */
         .pull_down_en = GPIO_PULLDOWN_DISABLE, /*!< GPIO pull-down                                       */
         .intr_type = GPIO_INTR_NEGEDGE,         /*!< GPIO interrupt type                                  */
     };
@@ -201,19 +207,6 @@ static esp_err_t i2c_master_init(void)
     return i2c_driver_install(i2c_master_port, conf.mode, 0, 0, 0);
 }
 
-esp_err_t mpuReadfromReg (uint8_t Reg, uint8_t *ReadBuffer, size_t len)
-{
-	return (i2c_master_write_read_device(I2C_NUM, MPU_ADDR, &Reg, 1, ReadBuffer, len, 2000));
-}
-
-esp_err_t mpuWriteReg (uint8_t Reg, uint8_t data)
-{
-	uint8_t writeBuf[2];  // writeBuf[len+1];
-	writeBuf[0] = Reg;
-	writeBuf[1] = data;
-	return (i2c_master_write_to_device(I2C_NUM, MPU_ADDR, writeBuf, 2, 1000));
-}
-
 esp_err_t init_mpu(void)
 {
     uint8_t data[1];
@@ -229,28 +222,18 @@ esp_err_t init_mpu(void)
     return ESP_OK;
 }
 
-esp_err_t gyro_op (uint8_t gyro_faults)
-{
-    uint8_t data[14];
-    mpuReadfromReg(0x3B, data, 14);
-    int16_t RAWX  = (data[0]<<8)|data[1];
-    int16_t RAWY  = (data[2]<<8)|data[3];
-    int16_t RAWZ  = (data[4]<<8)|data[5];
-    int16_t RAWT  = (data[6]<<8)|data[7];
-    int16_t RAWGX = (data[8]<<8)|data[9];
-    int16_t RAWGY = (data[10]<<8)|data[11];
-    int16_t RAWGZ = (data[12]<<8)|data[13];
-    float xg = (float)RAWX/16384;
-    float yg = (float)RAWY/16384;
-    float zg = (float)RAWZ/16384;
-    float tg = (float)RAWT/340 + 36.53;
-    float gxg = (float)RAWGX/131;
-    float gyg = (float)RAWGY/131;
-    float gzg = (float)RAWGZ/131;
-    ESP_LOGI(TAG, "\nx=%.2f\ty=%.2f\tz=%.2f\nT=%.2f\nGx=%.2f\tGy=%.2f\tGz=%.2f\n", xg, yg, zg, tg, gxg, gyg, gzg);
+//-------------- FUNCIONES DE INA ---------------//
 
-    return ESP_OK;
+esp_err_t init_ina(void)
+{
+    uint8_t data[2];
+    data[1] := 21;  // 0 001 010 1 = 21 : Canal3, 16 muestras, 2ms para bus
+    data[0] := 111; // 01 101 111 = 111 : 2ms para shunt, modo continua shunt y bus
+    inaWriteReg(0x00, data);
+    ESP_LOGI(TAG, "INA initialized successfully");
 }
+
+//-------------- FUNCIÓN APP_MAIN ---------------//
 
 void app_main(void)
 {
@@ -268,6 +251,9 @@ void app_main(void)
 
     //-------------- ADC SETUP ---------------//
     init_adc();
+
+    //-------------- INA SETUP ---------------//
+    init_ina();
 
     // Call Ada elaboration code and auxiliary Ada initialization//
     

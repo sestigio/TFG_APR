@@ -36,6 +36,14 @@ extern int gyro_state;
 extern int mobile_mean;
 extern int servo_bearing;
 
+extern void mpuReadfromReg(void);
+
+extern void mpuWriteReg(void);
+
+extern void inaReadfromReg(void);
+
+extern void inaWriteReg(void);
+
 extern void Ada_Codeinit(void);
 
 extern void ada_auxiliary_init(void);

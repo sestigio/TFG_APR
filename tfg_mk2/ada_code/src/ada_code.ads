@@ -1,6 +1,9 @@
-
+-- in out solo usado para arrays
+-- empleados subtipos para evitar nombres largos de variables incluidas en paquetes (y no teniendo que incluirlos enteros)
+-- utilizados aspectos en lugar de pragmas
+-- utilizados sufijos _t para tipos propios y _e para enumeraciones propias
 with System;
-with Interfaces;
+with Interfaces; use Interfaces;
 with Interfaces.C;
 with Unchecked_Conversion;
 
@@ -16,12 +19,17 @@ use type Interfaces.Integer_16;
 
 subtype UByte_t is Interfaces.Unsigned_8;
 subtype UWord_t is Interfaces.Unsigned_16;
+subtype UDWord_t is Interfaces.Unsigned_32;
 
 subtype Byte_t is Interfaces.Integer_8;
 subtype Word_t is Interfaces.Integer_16;
+subtype DWord_t is Interfaces.Integer_32;
 
 type UByte_buffer14_t is array (0 .. 13) of UByte_t;
 type UByte_buffer2_t is array (0 .. 1) of UByte_t;
+
+type UByte_buffer_t is array (UByte_t range <>) of UByte_t
+   with Convention => C;
 
 type buffer_mobile_mean_t is array (0 .. 9) of Integer;
 
@@ -65,7 +73,7 @@ mobile_mean : Integer range 0 .. 4600
 servo_bearing : Integer range -100 .. 100
    with Export, Convention => C;
 
--- Variables importadas de C
+-- Variables importadas de C ------------------------------------------------
 
 state_change : Boolean
    with Import, Convention => C;
@@ -76,10 +84,13 @@ button1_pressed : Boolean
 button2_pressed : Boolean
    with Import, Convention => C;
 
-MPU_ADDR : constant Interfaces.Integer_8
+MPU_ADDR : constant UByte_t
    with Import, Convention => C, External_Name => "MPU_ADDR";
 
-I2C_NUM : constant Integer
+INA_ADDR : constant UByte_t
+   with Import, Convention => C, External_Name => "INA_ADDR";
+
+I2C_NUM : constant UByte_t
    with Import, Convention => C, External_Name => "I2C_NUM";
 
 PIN_LED_VERDE : constant Integer
@@ -115,6 +126,9 @@ procedure ada_esp_log (debug_code : Integer)
 procedure ada_esp_log_gyro(x : Float; y : Float; z : Float; t : Float; gx : Float; gy : Float; gz : Float)
    with Import, Convention => C;
 
+procedure ada_esp_log_ina(c3_shunt_voltage : Float; c3_bus_voltage : Float)
+   with Import, Convention => C;
+
 function esp_timer_get_time return Interfaces.Integer_64
    with Import, Convention => C;
 
@@ -123,7 +137,7 @@ procedure vTaskDelay (ticks : Interfaces.Unsigned_32)
 
 -- FUNCIONES DE LED
 
-procedure gpio_set_level (gpio_num : Integer; level : Boolean)
+procedure gpio_set_level (gpio_num : Integer; level : UDWord_t)
    with Import, Convention => C;
 
 -- FUNCIONES DE BOTÓN
@@ -146,14 +160,44 @@ procedure set_pwm_duty (duty : Integer)
 
 -- FUNCIONES DE MPU
 
+procedure i2c_master_write_to_device (i2c_num : UByte_t; slave_addr : UByte_t; write_array : in UByte_buffer_t; write_length : UByte_t; ticks_to_wait : UDWord_t)
+   with Import, Convention => C;
+
+procedure i2c_master_write_read_device (i2c_num : UByte_t; slave_addr : UByte_t; write_array : in UByte_buffer_t; write_length : UByte_t; read_array : in out UByte_buffer_t; read_length : UByte_t; ticks_to_wait : UDWord_t)
+   with Import, Convention => C;
+
 function To_Word is new Unchecked_Conversion
-      (Source => UByte_buffer2_t, 
+      (Source => UByte_buffer_t, 
        Target => Word_t);
-function process_mpu_Word (input_buffer : UByte_buffer14_t; LSB_in : Natural; MSB_in : Natural) return Word_t;
+
+function To_UWord is new Unchecked_Conversion
+      (Source => Word_t, 
+       Target => UWord_t);
+
+function UWord_to_Word is new Unchecked_Conversion
+      (Source => UWord_t, 
+       Target => Word_t);
+
+procedure mpuReadfromReg (mpu_register : UByte_t; read_data : in out UByte_buffer_t; read_data_length : UByte_t)
+   with Export, Convention => C, External_Name => "mpuReadfromReg";
+
+procedure mpuWriteReg (mpu_register : UByte_t; write_data : UByte_t)
+   with Export, Convention => C, External_Name => "mpuWriteReg";
+
+function process_mpu_Word (input_buffer : UByte_buffer_t; LSB_in : UByte_t; MSB_in : UByte_t) return Word_t;
+
 procedure operate_mpu;
 
-procedure mpuReadfromReg (register : Integer; read_buffer : UByte_buffer14_t; length : Natural)
-   with Import, Convention => C, External_Name => "mpuReadfromReg";
+--procedure mpuReadfromReg (register : Integer; read_buffer : UByte_buffer14_t; length : Natural)
+--   with Import, Convention => C, External_Name => "mpuReadfromReg";
+
+-- FUNCIONES DE INA
+
+procedure inaReadfromReg (ina_register : UByte_t; read_data : in out UByte_buffer_t; read_data_length : UByte_t)
+   with Export, Convention => C, External_Name => "inaReadfromReg";
+
+procedure inaWriteReg (ina_register : UByte_t; write_data : in UByte_buffer_t)
+   with Export, Convention => C, External_Name => "inaWriteReg";
 
 -- FUNCIONES DE ESTADO
 

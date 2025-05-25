@@ -79,17 +79,49 @@ package body Ada_Code is
 
    -- FUNCIONES DE MPU
 
-   function process_mpu_Word
-     (input_buffer : UByte_buffer14_t; LSB_in : Natural; MSB_in : Natural)
-      return Word_t
-   is
-
-      temp_buffer : UByte_buffer2_t;
+   procedure mpuReadfromReg (mpu_register : UByte_t; read_data : in out UByte_buffer_t; read_data_length : UByte_t) is
+   
+      register_array : constant UByte_buffer_t := (1 => mpu_register);
 
    begin
 
-      temp_buffer (1) := input_buffer (LSB_in);
-      temp_buffer (0) := input_buffer (MSB_in);
+      i2c_master_write_read_device (i2c_num => I2C_NUM, 
+         slave_addr => MPU_ADDR, 
+         write_array => register_array, 
+         write_length => 1, 
+         read_array => read_data, 
+         read_length => read_data_length, 
+         ticks_to_wait => 2000);
+
+   end mpuReadfromReg;
+
+   procedure mpuWriteReg (mpu_register : UByte_t; write_data : in UByte_t) is
+   
+      write_buffer : UByte_buffer_t (1 .. 2);  -- writeBuf[len+1];
+
+   begin
+      
+      write_buffer(1) := mpu_register;
+      write_buffer(2) := write_data;
+      i2c_master_write_to_device (i2c_num => I2C_NUM, 
+         slave_addr => MPU_ADDR, 
+         write_array => write_buffer, 
+         write_length => 2, 
+         ticks_to_wait => 1000);
+
+   end mpuWriteReg;
+
+   function process_mpu_Word
+     (input_buffer : in UByte_buffer_t; LSB_in : UByte_t; MSB_in : UByte_t)
+      return Word_t
+   is
+
+      temp_buffer : UByte_buffer_t (1 .. 2);
+
+   begin
+
+      temp_buffer (2) := input_buffer (LSB_in);
+      temp_buffer (1) := input_buffer (MSB_in);
 
       -- Direct conversion from the array to Unsigned_16
       return To_Word (temp_buffer);
@@ -98,13 +130,12 @@ package body Ada_Code is
 
    procedure operate_mpu is
 
-      read_buffer : UByte_buffer14_t;
+      read_buffer : UByte_buffer_t (1 .. 14);
 
       raw_x_acceleration, raw_y_acceleration, raw_z_acceleration : Word_t;
       raw_temperature                                            : Word_t;
-      raw_x_angular_acceleration,
-      raw_y_angular_acceleration,
-      raw_z_angular_acceleration                                 : Word_t;
+      raw_x_angular_acceleration, raw_y_angular_acceleration, raw_z_angular_acceleration : 
+        Word_t;
 
       x_acceleration, y_acceleration, z_acceleration                         :
         Float;
@@ -119,19 +150,19 @@ package body Ada_Code is
       ada_esp_log (105);
 
       raw_x_acceleration := process_mpu_Word
-          (input_buffer => read_buffer, LSB_in => 0, MSB_in => 1);
+          (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
       raw_y_acceleration := process_mpu_Word
-          (input_buffer => read_buffer, LSB_in => 2, MSB_in => 3);
+          (input_buffer => read_buffer, LSB_in => 3, MSB_in => 4);
       raw_z_acceleration := process_mpu_Word
-          (input_buffer => read_buffer, LSB_in => 4, MSB_in => 5);
+          (input_buffer => read_buffer, LSB_in => 5, MSB_in => 6);
       raw_temperature := process_mpu_Word
-          (input_buffer => read_buffer, LSB_in => 6, MSB_in => 7);
+          (input_buffer => read_buffer, LSB_in => 7, MSB_in => 8);
       raw_x_angular_acceleration := process_mpu_Word
-          (input_buffer => read_buffer, LSB_in => 8, MSB_in => 9);
+          (input_buffer => read_buffer, LSB_in => 9, MSB_in => 10);
       raw_y_angular_acceleration := process_mpu_Word
-          (input_buffer => read_buffer, LSB_in => 10, MSB_in => 11);
+          (input_buffer => read_buffer, LSB_in => 11, MSB_in => 12);
       raw_z_angular_acceleration := process_mpu_Word
-          (input_buffer => read_buffer, LSB_in => 12, MSB_in => 13);
+          (input_buffer => read_buffer, LSB_in => 13, MSB_in => 14);
       ada_esp_log (106);
 
       x_acceleration := Float (raw_x_acceleration) / 16384.0;
@@ -161,6 +192,71 @@ package body Ada_Code is
    --procedure mpuWriteReg (register : Interfaces.Unsigned_8 ; data: Interfaces.Unsigned_8)
    --   with Import, Convention => C;
 
+   -- FUNCIONES DE INA
+
+   procedure inaReadfromReg (ina_register : UByte_t; read_data : in out UByte_buffer_t; read_data_length : UByte_t) is
+   
+      register_array : constant UByte_buffer_t := (1 => ina_register);
+
+   begin
+
+      i2c_master_write_read_device (i2c_num => I2C_NUM, 
+         slave_addr => INA_ADDR, 
+         write_array => register_array, 
+         write_length => 1, 
+         read_array => read_data, 
+         read_length => read_data_length, 
+         ticks_to_wait => 2000);
+
+   end inaReadfromReg;
+
+   procedure inaWriteReg (ina_register : UByte_t; write_data : in UByte_buffer_t) is
+   
+      write_buffer : UByte_buffer_t (1 .. 3);  -- writeBuf[len+1];
+
+   begin
+      
+      write_buffer(1) := ina_register;
+      write_buffer(2 .. 3) := write_data;
+      i2c_master_write_to_device (i2c_num => I2C_NUM, 
+         slave_addr => INA_ADDR, 
+         write_array => write_buffer, 
+         write_length => 3, 
+         ticks_to_wait => 1000);
+
+   end inaWriteReg;
+
+   procedure operate_ina is
+
+   read_buffer : UByte_buffer_t (1 .. 4);
+
+   raw_c3_shunt_voltage : Word_t;
+   raw_c3_bus_voltage : Word_t;
+
+   trimmed_c3_shunt_voltage : UWord_t;
+   trimmed_c3_bus_voltage : UWord_t;
+
+   c3_shunt_voltage : Float;
+   c3_bus_voltage : Float;
+
+   begin
+
+   inaReadfromReg (ina_register => 16#05#, read_data => read_buffer, read_data_length => 4);
+   
+   raw_c3_shunt_voltage := process_mpu_Word
+          (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
+   trimmed_c3_shunt_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_shunt_voltage), 3);
+   c3_shunt_voltage := Float(UWord_to_Word(trimmed_c3_shunt_voltage)) * 0.04; -- en mV
+   
+   raw_c3_bus_voltage := process_mpu_Word
+          (input_buffer => read_buffer, LSB_in => 3, MSB_in => 4);
+   trimmed_c3_bus_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_bus_voltage), 3);
+   c3_bus_voltage := Float(UWord_to_Word(trimmed_c3_bus_voltage)) * 0.008; -- en V
+
+   ada_esp_log_ina (c3_shunt_voltage => c3_shunt_voltage, c3_bus_voltage => c3_bus_voltage);
+
+   end operate_ina;
+
    -- FUNCIONES DE ESTADO
 
    procedure process_Standby_state is
@@ -170,7 +266,7 @@ package body Ada_Code is
       if prior_state /= current_state then
          prior_state := current_state;
          ada_esp_log (101);
-         gpio_set_level (PIN_LED_AMARILLO, True);
+         gpio_set_level (PIN_LED_AMARILLO, 1);
       end if;
 
       -- Proceso interno del estado
@@ -185,7 +281,7 @@ package body Ada_Code is
 
       -- Resetear estado viejo
       if prior_state /= current_state then
-         gpio_set_level (PIN_LED_AMARILLO, False);
+         gpio_set_level (PIN_LED_AMARILLO, 0);
       end if;
 
    end process_Standby_state;
@@ -198,7 +294,7 @@ package body Ada_Code is
       if prior_state /= current_state then
          prior_state := current_state;
          ada_esp_log (101);
-         gpio_set_level (PIN_LED_VERDE, True);
+         gpio_set_level (PIN_LED_VERDE, 1);
       end if;
 
       -- Proceso interno del interno
@@ -210,11 +306,13 @@ package body Ada_Code is
             when SERVO_FULL =>
                operate_servo (SERVO_FULL);
                operate_mpu;
+               operate_ina;
                --gpio_set_level(PIN_LED_ROJO, False);
 
             when SERVO_RESTRICTED =>
                operate_servo (SERVO_RESTRICTED);
                operate_mpu;
+               operate_ina;
                --gpio_set_level(PIN_LED_ROJO, True);
 
             when SERVO_REDUNDANT =>
@@ -236,11 +334,11 @@ package body Ada_Code is
          case servo_state is
             when SERVO_FULL =>
                servo_state := SERVO_RESTRICTED;
-               gpio_set_level (PIN_LED_ROJO, True);
+               gpio_set_level (PIN_LED_ROJO, 1);
 
             when SERVO_RESTRICTED =>
                servo_state := SERVO_FULL;
-               gpio_set_level (PIN_LED_ROJO, False);
+               gpio_set_level (PIN_LED_ROJO, 0);
 
             when SERVO_REDUNDANT =>
                null;
@@ -251,8 +349,8 @@ package body Ada_Code is
       if prior_state /= current_state then
          servo_state := SERVO_FULL;
          ada_esp_log (102);
-         gpio_set_level (PIN_LED_VERDE, False);
-         gpio_set_level (PIN_LED_ROJO, False);
+         gpio_set_level (PIN_LED_VERDE, 0);
+         gpio_set_level (PIN_LED_ROJO, 0);
          set_pwm_duty (0);
       end if;
 
@@ -282,9 +380,9 @@ package body Ada_Code is
 
          when MANUAL =>
             process_Manual_state;
-            --when AUTOMATIC =>
-            --   ada_esp_log (100); -- error code for unknown state
-
+            
+         --when AUTOMATIC =>
+            
             --process_Automatic_state;
 
          when others =>
