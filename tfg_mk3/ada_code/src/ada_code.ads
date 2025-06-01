@@ -143,6 +143,9 @@ procedure ada_esp_log (debug_code : Integer)
 procedure ada_esp_log_gyro(x : Float; y : Float; z : Float; t : Float; gx : Float; gy : Float; gz : Float)
    with Import, Convention => C;
 
+procedure ada_esp_log_accel(x : Float; y : Float; z : Float)
+   with Import, Convention => C;
+
 procedure ada_esp_log_ina(c3_shunt_voltage : Float; c3_current : Float; c3_bus_voltage : Float)
    with Import, Convention => C;
 

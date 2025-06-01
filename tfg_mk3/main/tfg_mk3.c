@@ -72,28 +72,31 @@ void ada_esp_log(int debug_code)
         ESP_LOGI(TAG, "Current servo state: %d\n", servo_state);
         break;
     case 105:
-        ESP_LOGI(TAG, "MPU has been read");
+        ESP_LOGI(TAG, "MPU has been read\n");
         break;
     case 106:
-        ESP_LOGI(TAG, "MPU reading has been processed");
+        ESP_LOGI(TAG, "MPU reading has been processed\n");
         break;
     case 107:
-        ESP_LOGI(TAG, "MPU reading has been computed");
+        ESP_LOGI(TAG, "MPU reading has been computed\n");
         break;
     case 108:
-        ESP_LOGI(TAG, "MPU initialized successfully");
+        ESP_LOGI(TAG, "MPU initialized successfully\n");
         break;
     case 109:
-        ESP_LOGI(TAG, "INA initialized successfully");
+        ESP_LOGI(TAG, "INA initialized successfully\n");
         break;
     case 110:
-        ESP_LOGE(TAG, "All mpus are faulty");
+        ESP_LOGE(TAG, "All mpus are faulty\n");
         break;
     case 111:
-        ESP_LOGI(TAG, "All MPUs are nominal");
+        ESP_LOGI(TAG, "All MPUs are nominal\n");
         break;
     case 112:
         ESP_LOGW(TAG, "MPU %d is faulty\n", gyro_state);
+        break;
+    case 113:
+        ESP_LOGE(TAG, "Unknown mpu number\n");
         break;
     default:
         break;

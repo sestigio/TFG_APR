@@ -117,11 +117,14 @@ package body Ada_Code is
 
       case mpu_number is
          when 1 =>
-            return UByte(MPU1_CHANNEL);
+            return UByte_t(MPU1_CHANNEL);
          when 2 =>
-            return UByte(MPU2_CHANNEL);
+            return UByte_t(MPU2_CHANNEL);
          when 3 =>
-            return UByte(MPU3_CHANNEL);
+            return UByte_t(MPU3_CHANNEL);
+         when others =>
+            ada_esp_log (113);
+            return 0;
       end case;
 
    end mpu_get_channel;
@@ -199,7 +202,7 @@ package body Ada_Code is
    -- Approximate equality
    function Approx_Equal(A, B : Float) return Boolean is
 
-   Tolerance : Float := 0.5;
+   Tolerance : constant Float := 0.5;
 
    begin
       return abs (A - B) <= Tolerance;
@@ -210,13 +213,13 @@ package body Ada_Code is
                         Faulty_Index : out Integer;
                         sensor_number : in Integer) return Float is
 
-      A : Float := mpu_data_arr(1); 
-      B : Float := mpu_data_arr(2); 
-      C : Float := mpu_data_arr(3); 
+      A : constant Float := mpu_data_arr(1); 
+      B : constant Float := mpu_data_arr(2); 
+      C : constant Float := mpu_data_arr(3); 
 
    begin
 
-      if mpu_number = 3 then
+      if sensor_number = 3 then
          if Approx_Equal(A, B) then
             if not Approx_Equal(A, C) then
                Faulty_Index := 3;
@@ -257,6 +260,7 @@ package body Ada_Code is
       Unique_Non_Zero : Integer := 0;
       Unique_Set : Boolean := False;
       Multiple_Non_Zero_Values : Boolean := False;
+      mpu_number : Integer range 2 .. 3;
 
    begin
 
@@ -279,7 +283,11 @@ package body Ada_Code is
       x_accel_result := Majority_Of(x_accel_arr, different_accel_arr(1), mpu_number);
       y_accel_result := Majority_Of(y_accel_arr, different_accel_arr(2), mpu_number);
       z_accel_result := Majority_Of(z_accel_arr, different_accel_arr(3), mpu_number);
-      --temp_result := Majority_Of(z_accel_arr, faulty_temperature);
+      
+      ada_esp_log_accel
+        (x  => x_accel_result,
+         y  => y_accel_result,
+         z  => z_accel_result);
 
       for V of different_accel_arr loop
          if V /= 0 then
@@ -296,19 +304,18 @@ package body Ada_Code is
       end loop;
 
       -- Report conditions
-      if Non_Zero_Count = 0 then
-         --All values are zero
-         ada_esp_log (111);
-      end if;
 
       if Found_Minus_One or Multiple_Non_Zero_Values then
          --At least one value is -1 or two of them are different and non zero
          ada_esp_log (110);
          gyro_state := ALL_GYRO_FAIL;
       elsif Unique_Set then
-         Put_Line("There is a different non zero or -1 value in one or more sensors");
-         gyro_state := Unique_Non_Zero;
+         --There is a different non zero or -1 value in one or more sensors
+         gyro_state := gyro_states_e'Val(Unique_Non_Zero);
          ada_esp_log (112);
+      else 
+         --All values are zero
+         ada_esp_log (111);
       end if;
       
    end mpu_operate;
