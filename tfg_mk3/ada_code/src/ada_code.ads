@@ -208,13 +208,13 @@ function mpu_get_channel (mpu_number : Integer) return UByte_t;
 
 function process_buffer_to_word (input_buffer : UByte_buffer_t; LSB_in : UByte_t; MSB_in : UByte_t) return Word_t;
 
-procedure mpu_get_data (mpu_i2c_channel : UByte_t; x_accel : in out Float; y_accel : in out Float; z_accel : in out Float; temperature : in out Float);
+procedure mpu_get_data (mpu_i2c_channel : UByte_t; x_accel : out Float; y_accel : out Float; z_accel : out Float; temperature : out Float);
 
 function Approx_Equal(A, B : Float) return Boolean;
 
 function Majority_Of(mpu_data_arr : mpu_data_t;
                         Faulty_Index : out Integer;
-                        sensor_number : in Integer) return Float;
+                        faulty_mpu : in Integer) return Float;
 
 procedure mpu_operate (current_gyro_state : gyro_states_e);
 

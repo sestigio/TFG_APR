@@ -62,7 +62,7 @@ package body Ada_Code is
          duty_cycle_limit_correction := 0;
       end if;
 
-      ada_esp_log (102); -- Mostrar nueva media móvil
+      --ada_esp_log (102); -- Mostrar nueva media móvil
       duty_cycle :=
         ((mobile_mean - mean_reading_mean)
          * (duty_cycle_half_difference - duty_cycle_limit_correction))
@@ -146,7 +146,7 @@ package body Ada_Code is
 
    end process_buffer_to_word;
 
-   procedure mpu_get_data (mpu_i2c_channel : UByte_t; x_accel : in out Float; y_accel : in out Float; z_accel : in out Float; temperature : in out Float) is
+   procedure mpu_get_data (mpu_i2c_channel : UByte_t; x_accel : out Float; y_accel : out Float; z_accel : out Float; temperature : out Float) is
 
       read_buffer : UByte_buffer_t (1 .. 14);
 
@@ -154,6 +154,7 @@ package body Ada_Code is
       raw_temperature                                            : Word_t;
       raw_x_angular_acceleration, raw_y_angular_acceleration, raw_z_angular_acceleration : 
         Word_t;
+      x_accel_local, y_accel_local, z_accel_local, temperature_local : Float;
       x_angular_acceleration, y_angular_acceleration, z_angular_acceleration :
         Float;
 
@@ -162,7 +163,7 @@ package body Ada_Code is
       tcaSelectChannel(mpu_i2c_channel);
 
       mpuReadfromReg (16#3B#, read_buffer, 14);
-      ada_esp_log (105);
+      --ada_esp_log (105);
 
       raw_x_acceleration := process_buffer_to_word
           (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
@@ -178,21 +179,26 @@ package body Ada_Code is
           (input_buffer => read_buffer, LSB_in => 11, MSB_in => 12);
       raw_z_angular_acceleration := process_buffer_to_word
           (input_buffer => read_buffer, LSB_in => 13, MSB_in => 14);
-      ada_esp_log (106);
+      --ada_esp_log (106);
 
-      x_accel := Float (raw_x_acceleration) / 16384.0;
-      y_accel := Float (raw_y_acceleration) / 16384.0;
-      z_accel := Float (raw_z_acceleration) / 16384.0;
-      temperature := Float (raw_temperature) / 340.0 + 36.53;
+      x_accel_local := Float (raw_x_acceleration) / 16384.0;
+      y_accel_local := Float (raw_y_acceleration) / 16384.0;
+      z_accel_local := Float (raw_z_acceleration) / 16384.0;
+      temperature_local := Float (raw_temperature) / 340.0 + 36.53;
       x_angular_acceleration := Float (raw_x_angular_acceleration) / 131.0;
       y_angular_acceleration := Float (raw_y_angular_acceleration) / 131.0;
       z_angular_acceleration := Float (raw_z_angular_acceleration) / 131.0;
 
+      x_accel := x_accel_local;
+      y_accel := y_accel_local;
+      z_accel := z_accel_local;
+      temperature := temperature_local;
+
       ada_esp_log_gyro
-        (x  => x_accel,
-         y  => y_accel,
-         z  => z_accel,
-         t  => temperature,
+        (x  => x_accel_local,
+         y  => y_accel_local,
+         z  => z_accel_local,
+         t  => temperature_local,
          gx => x_angular_acceleration,
          gy => y_angular_acceleration,
          gz => z_angular_acceleration);
@@ -211,22 +217,49 @@ package body Ada_Code is
    -- Voting with tolerance and fault detection
    function Majority_Of(mpu_data_arr : mpu_data_t;
                         Faulty_Index : out Integer;
-                        sensor_number : in Integer) return Float is
+                        faulty_mpu : in Integer) return Float is
 
-      A : constant Float := mpu_data_arr(1); 
-      B : constant Float := mpu_data_arr(2); 
-      C : constant Float := mpu_data_arr(3); 
+      A : Float;-- := mpu_data_arr(1); 
+      B : Float;-- := mpu_data_arr(2); 
+      C : Float;-- := mpu_data_arr(3); 
 
    begin
 
-      if sensor_number = 3 then
+      if faulty_mpu > 0 then
+
+         if faulty_mpu = 1 then
+            A := mpu_data_arr(2);
+            B := mpu_data_arr(3); 
+         elsif faulty_mpu = 2 then
+            A := mpu_data_arr(1);
+            B := mpu_data_arr(3); 
+         else  -- faulty_mpu = 3
+            A := mpu_data_arr(1);
+            B := mpu_data_arr(2); 
+         end if;
+
+         if Approx_Equal(A, B) then
+            Faulty_Index := 0;
+            return (A + B) / 2.0;
+         else
+            Faulty_Index := -1;  -- No agreement, all differ
+            return 0.0;
+         end if;
+
+      else -- no faulty mpus
+
+         A := mpu_data_arr(1);
+         B := mpu_data_arr(2); 
+         C := mpu_data_arr(3);
+
          if Approx_Equal(A, B) then
             if not Approx_Equal(A, C) then
                Faulty_Index := 3;
+               return (A + B) / 2.0;
             else
                Faulty_Index := 0;  -- No fault detected
+               return (A + B + C) / 3.0;
             end if;
-            return (A + B) / 2.0;
          elsif Approx_Equal(A, C) then
             Faulty_Index := 2;
             return (A + C) / 2.0;
@@ -237,13 +270,7 @@ package body Ada_Code is
             Faulty_Index := -1;  -- No agreement, all differ
             return 0.0;
          end if;
-      else --mpu_number=2
-         if Approx_Equal(A, B) then
-            return (A + B) / 2.0;
-         else
-            Faulty_Index := -1;  -- No agreement, all differ
-            return 0.0;
-         end if;
+
       end if;
    
    end Majority_Of;
@@ -260,29 +287,34 @@ package body Ada_Code is
       Unique_Non_Zero : Integer := 0;
       Unique_Set : Boolean := False;
       Multiple_Non_Zero_Values : Boolean := False;
-      mpu_number : Integer range 2 .. 3;
+      faulty_mpu : Integer range 0 .. 3;
 
    begin
 
       case current_gyro_state is
          when ALL_GYRO_FAIL =>
             --AÑADIR ALGO DE ERROR
+            ada_esp_log (110);
             return;
          when GYRO_NORMAL =>
-            mpu_number := 3;
+            --mpu_number := 3;
+            faulty_mpu := 0;
+            ada_esp_log (111);
          when others =>
-            mpu_number := 2;
+            --mpu_number := 2;
+            faulty_mpu := gyro_states_e'Pos(gyro_state);
+            ada_esp_log (112);
       end case;
 
-      for i in 1 .. mpu_number loop
-
+      for i in 1 .. 3 loop
+         vTaskDelay (1);
          mpu_get_data(mpu_get_channel(i), x_accel_arr(i), y_accel_arr(i), z_accel_arr(i), temperature_arr(i));
-
+         --ada_esp_log (105);
       end loop;
 
-      x_accel_result := Majority_Of(x_accel_arr, different_accel_arr(1), mpu_number);
-      y_accel_result := Majority_Of(y_accel_arr, different_accel_arr(2), mpu_number);
-      z_accel_result := Majority_Of(z_accel_arr, different_accel_arr(3), mpu_number);
+      x_accel_result := Majority_Of(x_accel_arr, different_accel_arr(1), faulty_mpu);
+      y_accel_result := Majority_Of(y_accel_arr, different_accel_arr(2), faulty_mpu);
+      z_accel_result := Majority_Of(z_accel_arr, different_accel_arr(3), faulty_mpu);
       
       ada_esp_log_accel
         (x  => x_accel_result,
@@ -290,6 +322,7 @@ package body Ada_Code is
          z  => z_accel_result);
 
       for V of different_accel_arr loop
+         --ada_esp_log (114);
          if V /= 0 then
 
             if V = -1 then
@@ -301,21 +334,23 @@ package body Ada_Code is
                Multiple_Non_Zero_Values := True;
             end if;
          end if;
+         
       end loop;
 
+      --ada_esp_log (115);
       -- Report conditions
 
       if Found_Minus_One or Multiple_Non_Zero_Values then
          --At least one value is -1 or two of them are different and non zero
-         ada_esp_log (110);
          gyro_state := ALL_GYRO_FAIL;
+
       elsif Unique_Set then
          --There is a different non zero or -1 value in one or more sensors
          gyro_state := gyro_states_e'Val(Unique_Non_Zero);
-         ada_esp_log (112);
+         
       else 
          --All values are zero
-         ada_esp_log (111);
+         null;
       end if;
       
    end mpu_operate;
@@ -393,15 +428,19 @@ package body Ada_Code is
 
    procedure tcaSelectChannel (tca_channel : UByte_t) is
 
-   write_buffer : constant UByte_buffer_t := (1 => tca_channel);
+      tca_channel_bitmask : UByte_t;
+      write_buffer : UByte_buffer_t (1 .. 1);
 
    begin
 
-   i2c_master_write_to_device (i2c_num => I2C_NUM, 
-         slave_addr => TCA_ADDR, 
-         write_array => write_buffer, 
-         write_length => write_buffer'Length, 
-         ticks_to_wait => 1000);
+      tca_channel_bitmask := Shift_Left (1, Natural(tca_channel));
+      write_buffer (1) := tca_channel_bitmask;
+
+      i2c_master_write_to_device (i2c_num => I2C_NUM, 
+            slave_addr => TCA_ADDR, 
+            write_array => write_buffer, 
+            write_length => write_buffer'Length, 
+            ticks_to_wait => 1000);
 
    end tcaSelectChannel;
 
@@ -450,22 +489,22 @@ package body Ada_Code is
       if esp_timer_get_time >= t_1 + t_1_interval then
 
          t_1 := esp_timer_get_time;
-         case servo_state is
-            when SERVO_FULL =>
-               operate_servo (SERVO_FULL);
-               mpu_operate (gyro_state);
-               operate_ina;
-               --gpio_set_level(PIN_LED_ROJO, False);
-
-            when SERVO_RESTRICTED =>
-               operate_servo (SERVO_RESTRICTED);
-               mpu_operate (gyro_state);
-               operate_ina;
+         --case servo_state is
+         --   when SERVO_FULL =>
+         --      
+         --      --gpio_set_level(PIN_LED_ROJO, False);
+         --   when SERVO_RESTRICTED =>
+         --      operate_servo (servo_state);
+         --      mpu_operate (gyro_state);
+         --      operate_ina;
                --gpio_set_level(PIN_LED_ROJO, True);
 
-            when SERVO_REDUNDANT =>
-               null;
-         end case;
+         --   when SERVO_REDUNDANT =>
+         --      null;
+         --end case;
+         operate_servo (servo_state);
+         mpu_operate (gyro_state);
+         operate_ina;
          vTaskDelay (1);
 
       end if;
@@ -496,7 +535,7 @@ package body Ada_Code is
 
       if prior_state /= current_state then
          servo_state := SERVO_FULL;
-         ada_esp_log (102);
+         ada_esp_log (104);
          gpio_set_level (PIN_LED_VERDE, 0);
          gpio_set_level (PIN_LED_ROJO, 0);
          set_pwm_duty (0);
@@ -517,13 +556,19 @@ package body Ada_Code is
    end ada_auxiliary_init;
 
    procedure ada_init_mpu is
+   
    begin
 
-      mpuWriteReg(16#6B#, 0);  -- MPU configuration
-      mpuWriteReg(16#19#, 7);  -- sample rate 1KHz
-      mpuWriteReg(16#1C#, 0);  -- ACC FS Range ±2g
-      mpuWriteReg(16#1B#, 0);  -- GYR FS Range ±250º/s
-      ada_esp_log (108);
+      for i in 1 .. 3 loop
+         tcaSelectChannel (mpu_get_channel(i));
+
+         mpuWriteReg(16#6B#, 0);  -- MPU configuration
+         mpuWriteReg(16#19#, 7);  -- sample rate 1KHz
+         mpuWriteReg(16#1C#, 0);  -- ACC FS Range ±2g
+         mpuWriteReg(16#1B#, 0);  -- GYR FS Range ±250º/s
+         ada_esp_log (108);
+         vTaskDelay (1);
+      end loop;
 
    end ada_init_mpu;
 
@@ -569,7 +614,7 @@ begin
    --null;
 
    t_1 := 0;
-   t_1_interval := 400000;
+   t_1_interval := 1000000;
 
    mobile_mean := 1690;
    buffer_mobile_mean := (others => mobile_mean);

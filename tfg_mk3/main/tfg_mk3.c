@@ -30,13 +30,13 @@ const int PIN_BUTTON1 = 6;
 const int PIN_BUTTON2 = 7;
 const int MPU1_CHANNEL = 6;
 const int MPU2_CHANNEL = 4;
-const int MPU3_CHANNEL = 2;
+const int MPU3_CHANNEL = 0;
 
 int frequency = 50; // Para configurar PWM del Servo
 
 uint64_t t_Intr1 = 0;
 uint64_t t_Intr2 = 0;
-int interval_t_Intr1 = 1000000; // Para evitar los rebotes delbotón en la interrupción
+int interval_t_Intr1 = 250000; // Para evitar los rebotes delbotón en la interrupción
 
 bool state_change = false;
 bool button1_pressed = false;
@@ -97,6 +97,12 @@ void ada_esp_log(int debug_code)
         break;
     case 113:
         ESP_LOGE(TAG, "Unknown mpu number\n");
+        break;
+    case 114:
+        ESP_LOGI(TAG, "Assessing results\n");
+        break;
+    case 115:
+        ESP_LOGI(TAG, "Results assessed\n");
         break;
     default:
         break;
