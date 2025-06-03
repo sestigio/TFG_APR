@@ -86,6 +86,9 @@ mobile_mean : Integer range 0 .. 4600
 servo_bearing : Integer range -100 .. 100
    with Export, Convention => C;
 
+count_to_log : constant Integer := 10;   -- Contador de iteraciones, que en cierto umbral genera logs en el serial
+counter : Integer range 0 .. 15;
+
 -- Variables importadas de C ------------------------------------------------
 
 state_change : Boolean
@@ -124,8 +127,8 @@ PIN_I2C_SCL : constant Integer
 PIN_I2C_SDA : constant Integer
    with Import, Convention => C, External_Name => "PIN_I2C_SDA";
 
-PIN_SERVO_PWM : constant Integer
-   with Import, Convention => C, External_Name => "PIN_SERVO_PWM";
+--PIN_SERVO_PWM : constant Integer
+--   with Import, Convention => C, External_Name => "PIN_SERVO_PWM";
 
 PIN_BUTTON1 : constant Integer
    with Import, Convention => C, External_Name => "PIN_BUTTON1";
@@ -160,7 +163,7 @@ procedure ada_esp_log_gyro(x : Float; y : Float; z : Float; t : Float; gx : Floa
 procedure ada_esp_log_accel(x : Float; y : Float; z : Float)
    with Import, Convention => C;
 
-procedure ada_esp_log_ina(c3_shunt_voltage : Float; c3_current : Float; c3_bus_voltage : Float)
+procedure ada_esp_log_ina(c3_shunt_voltage : Float; c3_current : Float; c3_bus_voltage : Float; c2_shunt_voltage : Float; c2_current : Float; c2_bus_voltage : Float)
    with Import, Convention => C;
 
 function esp_timer_get_time return Interfaces.Integer_64
@@ -194,7 +197,7 @@ procedure operate_servo_manual;
 
 procedure operate_servo_auto;
 
-procedure set_pwm_duty (duty : Integer)
+procedure set_pwm_duty (duty : Integer; servo_redundancy : Integer)
    with Import, Convention => C;
 
 -- FUNCIONES DE MPU

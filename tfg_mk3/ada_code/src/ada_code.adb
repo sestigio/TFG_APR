@@ -53,7 +53,14 @@ package body Ada_Code is
 
       duty_cycle_limit_correction : Integer;
 
+      servo_redundancy : Integer := 0;
+
    begin
+
+      if servo_state = SERVO_REDUNDANT then
+         set_pwm_duty (0, servo_redundancy);
+         servo_redundancy := 1;
+      end if;
 
       mobile_mean := reading_mobile_mean;
       if mobile_mean > max_mean_reading then
@@ -77,11 +84,17 @@ package body Ada_Code is
       / mean_reading_half_difference
       + duty_cycle_mean; -- 120 grados (rango de mov del palillo) es al rango total del pot lo que 1636 a 4096
 
-      set_pwm_duty (duty_cycle);
+      set_pwm_duty (duty_cycle, servo_redundancy);
       --servo_bearing := (mobile_mean-1636-1227) * 90 / 1227; -- 2454/2 = 1227
       servo_bearing :=
         (duty_cycle - duty_cycle_mean) * 90 / duty_cycle_half_difference;
-      ada_esp_log (103); -- Mostrar ángulo del servo
+
+      if counter >= count_to_log then
+
+         ada_esp_log (103); -- Mostrar ángulo del servo
+
+      end if;
+      
 
    end operate_servo_manual;
 
@@ -98,14 +111,22 @@ package body Ada_Code is
         (max_duty_cycle - min_duty_cycle) / 2;
       duty_cycle_mean              : constant Integer :=
         (max_duty_cycle + min_duty_cycle) / 2;
+
+      servo_redundancy : Integer := 0;
    
    begin
 
    if gyro_state = ALL_GYRO_FAIL then
 
       current_state := MANUAL;
+      return;
 
    else
+
+      if servo_state = SERVO_REDUNDANT then
+         set_pwm_duty (0, servo_redundancy);
+         servo_redundancy := 1;
+      end if;
       
       if x_accel < accel_min then
          front_bearing := accel_min;
@@ -116,7 +137,16 @@ package body Ada_Code is
       end if;
 
       duty_cycle := Integer(Float(front_bearing) * Float(duty_cycle_half_difference) / accel_max) + duty_cycle_mean;
-      set_pwm_duty (duty_cycle);
+      set_pwm_duty (duty_cycle, servo_redundancy);
+
+      servo_bearing :=
+        (duty_cycle - duty_cycle_mean) * 90 / duty_cycle_half_difference;
+
+      if counter >= count_to_log then
+
+         ada_esp_log (103); -- Mostrar ángulo del servo
+
+      end if;
 
    end if;
 
@@ -239,14 +269,18 @@ package body Ada_Code is
       z_accel := z_accel_local;
       temperature := temperature_local;
 
-      ada_esp_log_gyro
-        (x  => x_accel_local,
-         y  => y_accel_local,
-         z  => z_accel_local,
-         t  => temperature_local,
-         gx => x_angular_acceleration,
-         gy => y_angular_acceleration,
-         gz => z_angular_acceleration);
+      if counter >= count_to_log then
+
+         ada_esp_log_gyro
+         (x  => x_accel_local,
+            y  => y_accel_local,
+            z  => z_accel_local,
+            t  => temperature_local,
+            gx => x_angular_acceleration,
+            gy => y_angular_acceleration,
+            gz => z_angular_acceleration);
+
+      end if;
 
    end mpu_get_data;
 
@@ -363,11 +397,6 @@ package body Ada_Code is
       x_accel_result := Majority_Of(x_accel_arr, different_accel_arr(1), faulty_mpu);
       y_accel_result := Majority_Of(y_accel_arr, different_accel_arr(2), faulty_mpu);
       z_accel_result := Majority_Of(z_accel_arr, different_accel_arr(3), faulty_mpu);
-      
-      ada_esp_log_accel
-        (x  => x_accel_result,
-         y  => y_accel_result,
-         z  => z_accel_result);
 
       x_accel := x_accel_result;
       y_accel := x_accel_result;
@@ -404,6 +433,17 @@ package body Ada_Code is
          --All values are zero
          null;
       end if;
+
+      -- Logs cada count_to_log ejecuciones
+
+   if counter >= count_to_log then
+
+      ada_esp_log_accel
+        (x  => x_accel_result,
+         y  => y_accel_result,
+         z  => z_accel_result);
+
+   end if;
       
    end mpu_operate;
 
@@ -443,36 +483,85 @@ package body Ada_Code is
 
    procedure operate_ina is
 
-   read_buffer : UByte_buffer_t (1 .. 4);
+      read_buffer : UByte_buffer_t (1 .. 4);
 
-   raw_c3_shunt_voltage : Word_t;
-   raw_c3_bus_voltage : Word_t;
+      raw_c3_shunt_voltage : Word_t;
+      raw_c3_bus_voltage : Word_t;
 
-   trimmed_c3_shunt_voltage : UWord_t;
-   trimmed_c3_bus_voltage : UWord_t;
+      trimmed_c3_shunt_voltage : UWord_t;
+      trimmed_c3_bus_voltage : UWord_t;
 
-   c3_shunt_voltage : Float;
-   c3_current : Float;
-   c3_bus_voltage : Float;
+      c3_shunt_voltage : Float;
+      c3_current : Float;
+      c3_bus_voltage : Float;
+
+      raw_c2_shunt_voltage : Word_t;
+      raw_c2_bus_voltage : Word_t;
+
+      trimmed_c2_shunt_voltage : UWord_t;
+      trimmed_c2_bus_voltage : UWord_t;
+
+      c2_shunt_voltage : Float;
+      c2_current : Float;
+      c2_bus_voltage : Float;
 
    begin
 
-   inaReadfromReg (ina_register => 16#05#, read_data => read_buffer, read_data_length => 2);
-   
-   raw_c3_shunt_voltage := process_buffer_to_word
-          (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
-   trimmed_c3_shunt_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_shunt_voltage), 3);
-   c3_shunt_voltage := Float(UWord_to_Word(trimmed_c3_shunt_voltage)) * 0.04; -- en mV
-   c3_current := c3_shunt_voltage * 10.0;
+   -- LECTURA DE CANAL 1: SERVO NORMAL
 
-   inaReadfromReg (ina_register => 16#06#, read_data => read_buffer, read_data_length => 2);
+      inaReadfromReg (ina_register => 16#05#, read_data => read_buffer, read_data_length => 2);
    
-   raw_c3_bus_voltage := process_buffer_to_word
-          (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
-   trimmed_c3_bus_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_bus_voltage), 3);
-   c3_bus_voltage := Float(UWord_to_Word(trimmed_c3_bus_voltage)) * 0.008; -- en V
+      raw_c3_shunt_voltage := process_buffer_to_word
+            (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
+      trimmed_c3_shunt_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_shunt_voltage), 3);
+      c3_shunt_voltage := Float(UWord_to_Word(trimmed_c3_shunt_voltage)) * 0.04; -- en mV
+      c3_current := c3_shunt_voltage * 10.0;
 
-   ada_esp_log_ina (c3_shunt_voltage => c3_shunt_voltage, c3_current => c3_current, c3_bus_voltage => c3_bus_voltage);
+      inaReadfromReg (ina_register => 16#06#, read_data => read_buffer, read_data_length => 2);
+      
+      raw_c3_bus_voltage := process_buffer_to_word
+            (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
+      trimmed_c3_bus_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_bus_voltage), 3);
+      c3_bus_voltage := Float(UWord_to_Word(trimmed_c3_bus_voltage)) * 0.008; -- en V
+
+      -- LECTURA DE CANAL 2: SERVO REDUNDANTE
+
+      inaReadfromReg (ina_register => 16#03#, read_data => read_buffer, read_data_length => 2);
+      
+      raw_c2_shunt_voltage := process_buffer_to_word
+            (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
+      trimmed_c2_shunt_voltage := Shift_Right_Arithmetic(To_UWord(raw_c2_shunt_voltage), 3);
+      c2_shunt_voltage := Float(UWord_to_Word(trimmed_c2_shunt_voltage)) * 0.04; -- en mV
+      c2_current := c2_shunt_voltage * 10.0;
+
+      inaReadfromReg (ina_register => 16#04#, read_data => read_buffer, read_data_length => 2);
+      
+      raw_c2_bus_voltage := process_buffer_to_word
+            (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
+      trimmed_c2_bus_voltage := Shift_Right_Arithmetic(To_UWord(raw_c2_bus_voltage), 3);
+      c2_bus_voltage := Float(UWord_to_Word(trimmed_c2_bus_voltage)) * 0.008; -- en V
+
+
+      if (c3_current >= 650.0) or (c3_bus_voltage < 4.0) then
+         servo_state := SERVO_REDUNDANT;
+         current_state := MANUAL;
+      end if;
+
+      -- Logs cada count_to_log ejecuciones
+
+      if counter >= count_to_log then
+         counter := 0;
+
+         ada_esp_log_ina (c3_shunt_voltage => c3_shunt_voltage, 
+                        c3_current => c3_current, 
+                        c3_bus_voltage => c3_bus_voltage, 
+                        c2_shunt_voltage => c2_shunt_voltage, 
+                        c2_current => c2_current, 
+                        c2_bus_voltage => c2_bus_voltage);
+
+      end if;
+
+      counter := counter + 1;
 
    end operate_ina;
 
@@ -507,6 +596,10 @@ package body Ada_Code is
          prior_state := current_state;
          ada_esp_log (101);
          gpio_set_level (PIN_LED_AMARILLO, 1);
+         servo_state := SERVO_FULL;
+         gyro_state := GYRO_NORMAL;
+         set_pwm_duty (0, 0);
+         set_pwm_duty (0, 1);
       end if;
 
       -- Proceso interno del estado
@@ -581,8 +674,6 @@ package body Ada_Code is
 
       if not (gpio_get_level (PIN_BUTTON1) = 1) and not (gpio_get_level (PIN_BUTTON2) = 1) then
          current_state := STANDBY;
-         servo_state := SERVO_FULL;
-         gyro_state := GYRO_NORMAL;
          state_change := false;
          button1_pressed := false;
          button2_pressed := false;
@@ -630,6 +721,7 @@ package body Ada_Code is
          current_state := MANUAL;
          state_change := false;
          button1_pressed := false;
+         button2_pressed := false;
 
       elsif button2_pressed then
          button2_pressed := False;
@@ -698,7 +790,6 @@ package body Ada_Code is
             process_Manual_state;
             
          when AUTOMATIC =>
-            
             process_Automatic_state;
 
          when others =>
@@ -713,11 +804,12 @@ begin
    --null;
 
    t_1 := 0;
-   t_1_interval := 1000000;
+   t_1_interval := 100000;
    --t_2_interval := 1000000;
    --t_3_interval := 100000;
 
    mobile_mean := 1690;
    buffer_mobile_mean := (others => mobile_mean);
+   counter := 10;
 
 end Ada_Code;

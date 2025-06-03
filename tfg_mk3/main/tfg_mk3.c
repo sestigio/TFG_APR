@@ -24,7 +24,8 @@ const int PIN_LED_ROJO = 0;
 const int PIN_I2C_SCL = 5;
 const int PIN_I2C_SDA = 4;
 const int PIN_JOYSTICK_ADC = 3;
-const int PIN_SERVO_PWM = 2;
+const int PIN_SERVO1_PWM = 2;
+const int PIN_SERVO2_PWM = 8;
 const int ADC_BUFFER_SIZE = 10;
 const int PIN_BUTTON1 = 6;
 const int PIN_BUTTON2 = 7;
@@ -120,9 +121,9 @@ void ada_esp_log_accel(float x, float y, float z)
     ESP_LOGI(TAG, "\nNet acceleration data: x=%.2f , y=%.2f , z=%.2f\n", x, y, z);
 }
 
-void ada_esp_log_ina(float c3_shunt_voltage, float c3_current, float c3_bus_voltage)
+void ada_esp_log_ina(float c3_shunt_voltage, float c3_current, float c3_bus_voltage, float c2_shunt_voltage, float c2_current, float c2_bus_voltage)
 {
-    ESP_LOGI(TAG, "\nShunt voltage = %.3f mV , Shunt Current = %.3f mA , Bus voltage = %.3f V\n", c3_shunt_voltage, c3_current, c3_bus_voltage);
+    ESP_LOGI(TAG, "\nShunt voltage 1 = %.3f mV , Shunt Current 1 = %.3f mA , Bus voltage 1 = %.3f V\nShunt voltage 2 = %.3f mV , Shunt Current 2 = %.3f mA , Bus voltage 2 = %.3f V\n", c3_shunt_voltage, c3_current, c3_bus_voltage, c2_shunt_voltage, c2_current, c2_bus_voltage);
 }
 
 //-------------- FUNCIONES DE LED ---------------//
@@ -172,7 +173,7 @@ esp_err_t init_buttons(void)
         .mode = GPIO_MODE_INPUT,               /*!< GPIO mode: set input/output mode                     */
         .pull_up_en = GPIO_PULLUP_ENABLE,           /*!< GPIO pull-up                                         */
         .pull_down_en = GPIO_PULLDOWN_DISABLE, /*!< GPIO pull-down                                       */
-        .intr_type = GPIO_INTR_POSEDGE,         /*!< GPIO interrupt type                                  */
+        .intr_type = GPIO_INTR_NEGEDGE,         /*!< GPIO interrupt type                                  */
     };
 
     gpio_config(&pGPIOConfig);
@@ -197,29 +198,40 @@ esp_err_t init_adc(void)
 
 esp_err_t init_pwm(void)
 {
-    ledc_channel_config_t channelConfig_servo = {0};
-    channelConfig_servo.gpio_num = PIN_SERVO_PWM;
-    channelConfig_servo.speed_mode = LEDC_LOW_SPEED_MODE;
-    channelConfig_servo.channel = LEDC_CHANNEL_0;
-    channelConfig_servo.intr_type = LEDC_INTR_DISABLE;
-    channelConfig_servo.timer_sel = LEDC_TIMER_0;
-    channelConfig_servo.duty = DUTY_INITIAL;
-    ledc_channel_config(&channelConfig_servo);
+    ledc_channel_config_t channelConfig1_servo = {0};
+    channelConfig1_servo.gpio_num = PIN_SERVO1_PWM;
+    channelConfig1_servo.speed_mode = LEDC_LOW_SPEED_MODE;
+    channelConfig1_servo.channel = LEDC_CHANNEL_0;
+    channelConfig1_servo.intr_type = LEDC_INTR_DISABLE;
+    channelConfig1_servo.timer_sel = LEDC_TIMER_0;
+    channelConfig1_servo.duty = DUTY_INITIAL;
+
+    ledc_channel_config_t channelConfig2_servo = {0};
+    channelConfig2_servo.gpio_num = PIN_SERVO2_PWM;
+    channelConfig2_servo.speed_mode = LEDC_LOW_SPEED_MODE;
+    channelConfig2_servo.channel = LEDC_CHANNEL_1;
+    channelConfig2_servo.intr_type = LEDC_INTR_DISABLE;
+    channelConfig2_servo.timer_sel = LEDC_TIMER_0;
+    channelConfig2_servo.duty = DUTY_INITIAL;
+
+    ledc_channel_config(&channelConfig1_servo);
+    ledc_channel_config(&channelConfig2_servo);
 
     ledc_timer_config_t timerConfig_servo = {0};
     timerConfig_servo.speed_mode = LEDC_LOW_SPEED_MODE;
     timerConfig_servo.duty_resolution = LEDC_TIMER_12_BIT;
     timerConfig_servo.timer_num = LEDC_TIMER_0;
     timerConfig_servo.freq_hz = frequency;
+
     ledc_timer_config(&timerConfig_servo);
 
     return ESP_OK;
 }
 
-esp_err_t set_pwm_duty(int duty)
+esp_err_t set_pwm_duty(int duty, int channel)
 {
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, channel, duty);
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, channel);
 
     return ESP_OK;
 }
