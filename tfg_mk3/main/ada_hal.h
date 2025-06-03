@@ -3,7 +3,8 @@
 
 /* API exported to Ada/SPARK */
 
-void __gnat_last_chance_handler (void);
+void __gnat_last_chance_handler (char *source_location,
+    int line);
 
 
 /* API imported from Ada/SPARK */

@@ -10,7 +10,7 @@ with Interfaces.C;
 with Unchecked_Conversion;
 
 package Ada_Code 
-   with Elaborate_Body -- Para elaborar el body justo después de la especificación, inicializando así las variables que tiene después del begin y evitando que el código en C acceda antes a ellas
+   with Elaborate_Body--, SPARK_Mode => On-- Para elaborar el body justo después de la especificación, inicializando así las variables que tiene después del begin y evitando que el código en C acceda antes a ellas
 is
 
 -- Tipos de variable -------------------------------------
@@ -60,6 +60,14 @@ index10_read : Integer range 0 .. 9;
 
 t_1 : Interfaces.Integer_64;
 t_1_interval : Interfaces.Integer_64;
+
+--t_2 : Interfaces.Integer_64;
+--t_3 : Interfaces.Integer_64;
+
+--green_led : Boolean;
+--yellow_led : Boolean;
+--red_led : Boolean;
+x_accel, y_accel, z_accel : Float;
 
 -- Variables exportadas a C -------------------------------------
 
@@ -119,6 +127,12 @@ PIN_I2C_SDA : constant Integer
 PIN_SERVO_PWM : constant Integer
    with Import, Convention => C, External_Name => "PIN_SERVO_PWM";
 
+PIN_BUTTON1 : constant Integer
+   with Import, Convention => C, External_Name => "PIN_BUTTON1";
+
+PIN_BUTTON2 : constant Integer
+   with Import, Convention => C, External_Name => "PIN_BUTTON2";
+
 ADC_BUFFER_SIZE : constant Integer
    with Import, Convention => C, External_Name => "ADC_BUFFER_SIZE";
 
@@ -160,6 +174,9 @@ procedure vTaskDelay (ticks : Interfaces.Unsigned_32)
 procedure gpio_set_level (gpio_num : Integer; level : UDWord_t)
    with Import, Convention => C;
 
+function gpio_get_level (gpio_num : Integer) return Integer
+   with Import, Convention => C;
+
 -- FUNCIONES DE BOTÓN
 
 
@@ -173,7 +190,9 @@ function reading_mobile_mean return Integer;
 
 -- FUNCIONES DE SERVO
 
-procedure operate_servo (current_servo_state : servo_states_e);
+procedure operate_servo_manual;
+
+procedure operate_servo_auto;
 
 procedure set_pwm_duty (duty : Integer)
    with Import, Convention => C;
@@ -215,8 +234,9 @@ function Approx_Equal(A, B : Float) return Boolean;
 function Majority_Of(mpu_data_arr : mpu_data_t;
                         Faulty_Index : out Integer;
                         faulty_mpu : in Integer) return Float;
+   --with Side_Effects;
 
-procedure mpu_operate (current_gyro_state : gyro_states_e);
+procedure mpu_operate (x_accel : out Float; y_accel : out Float; z_accel : out Float);
 
 --procedure mpuReadfromReg (register : Integer; read_buffer : UByte_buffer14_t; length : Natural)
 --   with Import, Convention => C, External_Name => "mpuReadfromReg";
@@ -239,7 +259,7 @@ procedure process_Standby_state;
 
 procedure process_Manual_state;
 
---procedure process_Automatic_state;
+procedure process_Automatic_state;
 
 
 -- Función auxiliar de Ada para ser llamada en C antes del bucle -------------------------------------

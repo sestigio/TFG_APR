@@ -1,6 +1,14 @@
 package body Ada_Code is
 
-   -- FUNCIONES DE BOTÓN
+   -- FUNCIONES DE LEDS
+
+   --procedure operate_leds return Integer is
+
+   --t_2_interval : constant Interfaces.Integer_64 := 100000;
+   --t_3_interval : constant Interfaces.Integer_64 := 500000;
+   --t_4_interval : constant Interfaces.Integer_64 := 1000000;
+
+   --end operate_leds;
 
    -- FUNCIONES DE JOYSTICK
 
@@ -24,7 +32,7 @@ package body Ada_Code is
 
    -- FUNCIONES DE SERVO
 
-   procedure operate_servo (current_servo_state : servo_states_e) is
+   procedure operate_servo_manual is
 
       max_duty_cycle : constant Integer := 490;
       min_duty_cycle : constant Integer := 110;
@@ -54,9 +62,9 @@ package body Ada_Code is
          mobile_mean := min_mean_reading;
       end if;
 
-      if (current_servo_state = SERVO_RESTRICTED) then
+      if servo_state = SERVO_RESTRICTED then
          duty_cycle_limit_correction :=
-           95; -- 190 corresponde a una limitación de 45 º de servo
+         95; -- 190 corresponde a una limitación de 45 º de servo
 
       else
          duty_cycle_limit_correction := 0;
@@ -64,10 +72,10 @@ package body Ada_Code is
 
       --ada_esp_log (102); -- Mostrar nueva media móvil
       duty_cycle :=
-        ((mobile_mean - mean_reading_mean)
+      ((mobile_mean - mean_reading_mean)
          * (duty_cycle_half_difference - duty_cycle_limit_correction))
-        / mean_reading_half_difference
-        + duty_cycle_mean; -- 120 grados (rango de mov del palillo) es al rango total del pot lo que 1636 a 4096
+      / mean_reading_half_difference
+      + duty_cycle_mean; -- 120 grados (rango de mov del palillo) es al rango total del pot lo que 1636 a 4096
 
       set_pwm_duty (duty_cycle);
       --servo_bearing := (mobile_mean-1636-1227) * 90 / 1227; -- 2454/2 = 1227
@@ -75,7 +83,44 @@ package body Ada_Code is
         (duty_cycle - duty_cycle_mean) * 90 / duty_cycle_half_difference;
       ada_esp_log (103); -- Mostrar ángulo del servo
 
-   end operate_servo;
+   end operate_servo_manual;
+
+   procedure operate_servo_auto is
+   
+      front_bearing : Float range -0.8 .. 0.8;
+      accel_max : constant Float := 0.785;
+      accel_min : constant Float := -0.785;
+
+      max_duty_cycle : constant Integer := 490;
+      min_duty_cycle : constant Integer := 110;
+
+      duty_cycle_half_difference   : constant Integer :=
+        (max_duty_cycle - min_duty_cycle) / 2;
+      duty_cycle_mean              : constant Integer :=
+        (max_duty_cycle + min_duty_cycle) / 2;
+   
+   begin
+
+   if gyro_state = ALL_GYRO_FAIL then
+
+      current_state := MANUAL;
+
+   else
+      
+      if x_accel < accel_min then
+         front_bearing := accel_min;
+      elsif x_accel > accel_max then
+         front_bearing := accel_max;
+      else
+         front_bearing := x_accel;
+      end if;
+
+      duty_cycle := Integer(Float(front_bearing) * Float(duty_cycle_half_difference) / accel_max) + duty_cycle_mean;
+      set_pwm_duty (duty_cycle);
+
+   end if;
+
+   end operate_servo_auto;
 
    -- FUNCIONES DE MPU
 
@@ -275,13 +320,11 @@ package body Ada_Code is
    
    end Majority_Of;
       
-   procedure mpu_operate (current_gyro_state : gyro_states_e) is
+   procedure mpu_operate (x_accel : out Float; y_accel : out Float; z_accel : out Float) is
       
 
       x_accel_arr, y_accel_arr, z_accel_arr, temperature_arr : mpu_data_t (1 .. 3);
       different_accel_arr : mpu_difference_t (1 .. 3);
-
-      x_accel_result, y_accel_result, z_accel_result : Float;
       
       Found_Minus_One : Boolean := False;
       Unique_Non_Zero : Integer := 0;
@@ -289,12 +332,17 @@ package body Ada_Code is
       Multiple_Non_Zero_Values : Boolean := False;
       faulty_mpu : Integer range 0 .. 3;
 
+      x_accel_result, y_accel_result, z_accel_result : Float;
+
    begin
 
-      case current_gyro_state is
+      case gyro_state is
          when ALL_GYRO_FAIL =>
             --AÑADIR ALGO DE ERROR
             ada_esp_log (110);
+            x_accel := 0.0;
+            y_accel := 0.0;
+            z_accel := 0.0;
             return;
          when GYRO_NORMAL =>
             --mpu_number := 3;
@@ -320,6 +368,10 @@ package body Ada_Code is
         (x  => x_accel_result,
          y  => y_accel_result,
          z  => z_accel_result);
+
+      x_accel := x_accel_result;
+      y_accel := x_accel_result;
+      z_accel := x_accel_result;
 
       for V of different_accel_arr loop
          --ada_esp_log (114);
@@ -447,6 +499,7 @@ package body Ada_Code is
    -- FUNCIONES DE ESTADO
 
    procedure process_Standby_state is
+
    begin
 
       -- Inicializar estado nuevo
@@ -464,6 +517,8 @@ package body Ada_Code is
          current_state := MANUAL;
          state_change := false;
          button1_pressed := false;
+      elsif button2_pressed then
+         button2_pressed := False;
       end if;
 
       -- Resetear estado viejo
@@ -489,30 +544,21 @@ package body Ada_Code is
       if esp_timer_get_time >= t_1 + t_1_interval then
 
          t_1 := esp_timer_get_time;
-         --case servo_state is
-         --   when SERVO_FULL =>
-         --      
-         --      --gpio_set_level(PIN_LED_ROJO, False);
-         --   when SERVO_RESTRICTED =>
-         --      operate_servo (servo_state);
-         --      mpu_operate (gyro_state);
-         --      operate_ina;
-               --gpio_set_level(PIN_LED_ROJO, True);
-
-         --   when SERVO_REDUNDANT =>
-         --      null;
-         --end case;
-         operate_servo (servo_state);
-         mpu_operate (gyro_state);
+         
+         operate_servo_manual;
+         mpu_operate (x_accel, y_accel, z_accel);
          operate_ina;
+
          vTaskDelay (1);
 
       end if;
 
       -- Revisar condiciones de transición
 
-      if state_change and button1_pressed then
-         current_state := STANDBY;
+      --if state_change and button1_pressed then
+
+      if state_change and button1_pressed and (gpio_get_level (PIN_BUTTON2)=1) then
+         current_state := AUTOMATIC;
          state_change := false;
          button1_pressed := false;
 
@@ -533,15 +579,68 @@ package body Ada_Code is
          ada_esp_log (104);
       end if;
 
+      if not (gpio_get_level (PIN_BUTTON1) = 1) and not (gpio_get_level (PIN_BUTTON2) = 1) then
+         current_state := STANDBY;
+         servo_state := SERVO_FULL;
+         gyro_state := GYRO_NORMAL;
+         state_change := false;
+         button1_pressed := false;
+         button2_pressed := false;
+      end if;
+
       if prior_state /= current_state then
          servo_state := SERVO_FULL;
          ada_esp_log (104);
          gpio_set_level (PIN_LED_VERDE, 0);
          gpio_set_level (PIN_LED_ROJO, 0);
-         set_pwm_duty (0);
       end if;
 
    end process_Manual_state;
+
+   procedure process_Automatic_state is
+
+   begin
+
+      -- Inicializar estado nuevo
+
+      if prior_state /= current_state then
+         prior_state := current_state;
+         ada_esp_log (101);
+         gpio_set_level (PIN_LED_VERDE, 1);
+         gpio_set_level (PIN_LED_AMARILLO, 1);
+      end if;
+
+      -- Proceso interno del interno
+
+      if esp_timer_get_time >= t_1 + t_1_interval then
+
+         t_1 := esp_timer_get_time;
+         
+         mpu_operate (x_accel, y_accel, z_accel);
+         operate_servo_auto;
+         operate_ina;
+
+         vTaskDelay (1);
+
+      end if;
+
+      -- Revisar condiciones de transición
+
+      if state_change and button1_pressed and (gpio_get_level (PIN_BUTTON2) = 1) then
+         current_state := MANUAL;
+         state_change := false;
+         button1_pressed := false;
+
+      elsif button2_pressed then
+         button2_pressed := False;
+      end if;
+
+      if prior_state /= current_state then
+         gpio_set_level (PIN_LED_VERDE, 0);
+         gpio_set_level (PIN_LED_AMARILLO, 0);
+      end if;
+
+   end process_Automatic_state;
 
    -- FUNCIONES AUXILIARES DE INICIALIZACIÓN
 
@@ -598,9 +697,9 @@ package body Ada_Code is
          when MANUAL =>
             process_Manual_state;
             
-         --when AUTOMATIC =>
+         when AUTOMATIC =>
             
-            --process_Automatic_state;
+            process_Automatic_state;
 
          when others =>
             ada_esp_log (100); -- error code for unknown state
@@ -615,6 +714,8 @@ begin
 
    t_1 := 0;
    t_1_interval := 1000000;
+   --t_2_interval := 1000000;
+   --t_3_interval := 100000;
 
    mobile_mean := 1690;
    buffer_mobile_mean := (others => mobile_mean);

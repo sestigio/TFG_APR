@@ -44,10 +44,11 @@ bool button2_pressed = false;
 
 static const char* TAG = "TFG_Main";
 
-void __gnat_last_chance_handler(void)
+void __gnat_last_chance_handler(char *source_location,
+    int line)
 {
     while (1){
-        ESP_LOGI(TAG, "__gnat_last_chance_handler\n");
+        ESP_LOGE(TAG, "Gnat_last_chance_handler called. Source: %s , Line: %d\n", source_location, line);
         continue;
     }
 }
@@ -171,7 +172,7 @@ esp_err_t init_buttons(void)
         .mode = GPIO_MODE_INPUT,               /*!< GPIO mode: set input/output mode                     */
         .pull_up_en = GPIO_PULLUP_ENABLE,           /*!< GPIO pull-up                                         */
         .pull_down_en = GPIO_PULLDOWN_DISABLE, /*!< GPIO pull-down                                       */
-        .intr_type = GPIO_INTR_NEGEDGE,         /*!< GPIO interrupt type                                  */
+        .intr_type = GPIO_INTR_POSEDGE,         /*!< GPIO interrupt type                                  */
     };
 
     gpio_config(&pGPIOConfig);
