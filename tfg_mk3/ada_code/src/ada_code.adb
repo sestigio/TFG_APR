@@ -91,6 +91,17 @@ package body Ada_Code is
 
       if counter >= count_to_log then
 
+         ada_esp_log (118); -- Inicio de muestreo en terminal
+
+         case servo_state is  --Mostrar estado del servo
+         when SERVO_REDUNDANT =>
+            ada_esp_log (117);
+            ada_esp_log (117);
+         when others =>
+            ada_esp_log (116);
+            ada_esp_log (116);
+         end case;
+
          ada_esp_log (103); -- Mostrar ángulo del servo
 
       end if;
@@ -143,6 +154,17 @@ package body Ada_Code is
         (duty_cycle - duty_cycle_mean) * 90 / duty_cycle_half_difference;
 
       if counter >= count_to_log then
+
+         ada_esp_log (118); -- Inicio de muestreo en terminal
+
+         case servo_state is  --Mostrar estado del servo
+         when SERVO_REDUNDANT =>
+            ada_esp_log (117);
+            ada_esp_log (117);
+         when others =>
+            ada_esp_log (116);
+            ada_esp_log (116);
+         end case;
 
          ada_esp_log (103); -- Mostrar ángulo del servo
 
@@ -287,7 +309,7 @@ package body Ada_Code is
    -- Approximate equality
    function Approx_Equal(A, B : Float) return Boolean is
 
-   Tolerance : constant Float := 0.5;
+   Tolerance : constant Float := 0.65; -- 40 grados de tolerancia
 
    begin
       return abs (A - B) <= Tolerance;
@@ -372,20 +394,18 @@ package body Ada_Code is
 
       case gyro_state is
          when ALL_GYRO_FAIL =>
-            --AÑADIR ALGO DE ERROR
-            ada_esp_log (110);
+            if counter >= count_to_log then
+               ada_esp_log (110);
+               ada_esp_log (110);
+            end if;
             x_accel := 0.0;
             y_accel := 0.0;
             z_accel := 0.0;
             return;
          when GYRO_NORMAL =>
-            --mpu_number := 3;
             faulty_mpu := 0;
-            ada_esp_log (111);
          when others =>
-            --mpu_number := 2;
             faulty_mpu := gyro_states_e'Pos(gyro_state);
-            ada_esp_log (112);
       end case;
 
       for i in 1 .. 3 loop
@@ -397,10 +417,6 @@ package body Ada_Code is
       x_accel_result := Majority_Of(x_accel_arr, different_accel_arr(1), faulty_mpu);
       y_accel_result := Majority_Of(y_accel_arr, different_accel_arr(2), faulty_mpu);
       z_accel_result := Majority_Of(z_accel_arr, different_accel_arr(3), faulty_mpu);
-
-      x_accel := x_accel_result;
-      y_accel := x_accel_result;
-      z_accel := x_accel_result;
 
       for V of different_accel_arr loop
          --ada_esp_log (114);
@@ -438,13 +454,29 @@ package body Ada_Code is
 
    if counter >= count_to_log then
 
+      case gyro_state is
+         when ALL_GYRO_FAIL =>
+            ada_esp_log (100);
+            ada_esp_log (100);
+         when GYRO_NORMAL =>
+            ada_esp_log (111);
+            ada_esp_log (111);
+         when others =>
+            ada_esp_log (112);
+            ada_esp_log (112);
+      end case;
+
       ada_esp_log_accel
-        (x  => x_accel_result,
-         y  => y_accel_result,
-         z  => z_accel_result);
+      (x  => x_accel_result,
+      y  => y_accel_result,
+      z  => z_accel_result);
 
    end if;
-      
+
+   x_accel := x_accel_result;
+   y_accel := x_accel_result;
+   z_accel := x_accel_result;
+
    end mpu_operate;
 
    -- FUNCIONES DE INA
@@ -507,22 +539,22 @@ package body Ada_Code is
 
    begin
 
-   -- LECTURA DE CANAL 1: SERVO NORMAL
+      -- LECTURA DE CANAL 1: SERVOMOTOR NOMINAL
 
       inaReadfromReg (ina_register => 16#05#, read_data => read_buffer, read_data_length => 2);
    
       raw_c3_shunt_voltage := process_buffer_to_word
             (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
       trimmed_c3_shunt_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_shunt_voltage), 3);
-      c3_shunt_voltage := Float(UWord_to_Word(trimmed_c3_shunt_voltage)) * 0.04; -- en mV
-      c3_current := c3_shunt_voltage * 10.0;
+      c3_shunt_voltage := Float(UWord_to_Word(trimmed_c3_shunt_voltage)) * 0.04;    -- en mV
+      c3_current := c3_shunt_voltage * 10.0;                                        -- en mA
 
       inaReadfromReg (ina_register => 16#06#, read_data => read_buffer, read_data_length => 2);
       
       raw_c3_bus_voltage := process_buffer_to_word
             (input_buffer => read_buffer, LSB_in => 1, MSB_in => 2);
       trimmed_c3_bus_voltage := Shift_Right_Arithmetic(To_UWord(raw_c3_bus_voltage), 3);
-      c3_bus_voltage := Float(UWord_to_Word(trimmed_c3_bus_voltage)) * 0.008; -- en V
+      c3_bus_voltage := Float(UWord_to_Word(trimmed_c3_bus_voltage)) * 0.008;       -- en V
 
       -- LECTURA DE CANAL 2: SERVO REDUNDANTE
 
@@ -542,7 +574,7 @@ package body Ada_Code is
       c2_bus_voltage := Float(UWord_to_Word(trimmed_c2_bus_voltage)) * 0.008; -- en V
 
 
-      if (c3_current >= 650.0) or (c3_bus_voltage < 4.0) then
+      if (c3_current >= 800.0) or (c3_bus_voltage < 4.0) or (c3_current <= 1.0) then
          servo_state := SERVO_REDUNDANT;
          current_state := MANUAL;
       end if;
@@ -551,6 +583,8 @@ package body Ada_Code is
 
       if counter >= count_to_log then
          counter := 0;
+
+         ada_esp_log (119); --Starting ina output
 
          ada_esp_log_ina (c3_shunt_voltage => c3_shunt_voltage, 
                         c3_current => c3_current, 
@@ -595,6 +629,7 @@ package body Ada_Code is
       if prior_state /= current_state then
          prior_state := current_state;
          ada_esp_log (101);
+         ada_esp_log (101);
          gpio_set_level (PIN_LED_AMARILLO, 1);
          servo_state := SERVO_FULL;
          gyro_state := GYRO_NORMAL;
@@ -628,6 +663,7 @@ package body Ada_Code is
 
       if prior_state /= current_state then
          prior_state := current_state;
+         ada_esp_log (101);
          ada_esp_log (101);
          gpio_set_level (PIN_LED_VERDE, 1);
       end if;
@@ -669,7 +705,6 @@ package body Ada_Code is
             when SERVO_REDUNDANT =>
                null;
          end case;
-         ada_esp_log (104);
       end if;
 
       if not (gpio_get_level (PIN_BUTTON1) = 1) and not (gpio_get_level (PIN_BUTTON2) = 1) then
@@ -681,7 +716,6 @@ package body Ada_Code is
 
       if prior_state /= current_state then
          servo_state := SERVO_FULL;
-         ada_esp_log (104);
          gpio_set_level (PIN_LED_VERDE, 0);
          gpio_set_level (PIN_LED_ROJO, 0);
       end if;
@@ -696,6 +730,7 @@ package body Ada_Code is
 
       if prior_state /= current_state then
          prior_state := current_state;
+         ada_esp_log (101);
          ada_esp_log (101);
          gpio_set_level (PIN_LED_VERDE, 1);
          gpio_set_level (PIN_LED_AMARILLO, 1);
@@ -758,6 +793,7 @@ package body Ada_Code is
          mpuWriteReg(16#1C#, 0);  -- ACC FS Range ±2g
          mpuWriteReg(16#1B#, 0);  -- GYR FS Range ±250º/s
          ada_esp_log (108);
+         ada_esp_log (108);
          vTaskDelay (1);
       end loop;
 
@@ -772,6 +808,7 @@ package body Ada_Code is
                       -- 0 001 010 1 = 21 : Canal3, 16 muestras, 2ms para bus
                       -- 01 101 111 = 111 : 2ms para shunt, modo continua shunt y bus
       inaWriteReg(16#00#, data);
+      ada_esp_log (109);
       ada_esp_log (109);
 
    end ada_init_ina;
@@ -804,12 +841,12 @@ begin
    --null;
 
    t_1 := 0;
-   t_1_interval := 100000;
+   t_1_interval := 20000;
    --t_2_interval := 1000000;
    --t_3_interval := 100000;
 
    mobile_mean := 1690;
    buffer_mobile_mean := (others => mobile_mean);
-   counter := 10;
+   counter := 50;
 
 end Ada_Code;

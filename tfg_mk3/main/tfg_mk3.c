@@ -62,13 +62,13 @@ void ada_esp_log(int debug_code)
         ESP_LOGE(TAG, "Unknown state\n");
         break;
     case 101:
-        ESP_LOGI(TAG, "Current state: %d\n", current_state);
+        printf("\nCurrent state: %d\n", current_state);
         break;
     case 102:
-        ESP_LOGI(TAG, "Current averaged reading: %d\n", mobile_mean);
+        printf("\nCurrent averaged reading: %d\n", mobile_mean);
         break;
     case 103:
-        ESP_LOGI(TAG, "Current servo bearing: %d\n", servo_bearing);
+        printf("\nCurrent servo bearing: %d\n", servo_bearing);
         break;
     case 104:
         ESP_LOGI(TAG, "Current servo state: %d\n", servo_state);
@@ -106,6 +106,19 @@ void ada_esp_log(int debug_code)
     case 115:
         ESP_LOGI(TAG, "Results assessed\n");
         break;
+    case 116:
+        ESP_LOGI(TAG, "Operating nominal servo\n");
+        break;
+    case 117:
+        ESP_LOGW(TAG, "Operating redundant servo\n");
+        break;
+    case 118:
+        printf("\n-------------------------------------\n");
+        ESP_LOGI(TAG, "\nStarting info output\n");
+        break;
+    case 119:
+        ESP_LOGI(TAG, "\nStarting INA output\n");
+        break;
     default:
         break;
     }
@@ -113,17 +126,18 @@ void ada_esp_log(int debug_code)
 
 void ada_esp_log_gyro(float x, float y, float z, float t, float gx, float gy, float gz)
 {
-    ESP_LOGI(TAG, "\nx=%.2f , y=%.2f , z=%.2f\nT=%.2f\nGx=%.2f , Gy=%.2f , Gz=%.2f\n", x, y, z, t, gx, gy, gz);
+    printf("\nx=%.2f , y=%.2f , z=%.2f\nT=%.2f\nGx=%.2f , Gy=%.2f , Gz=%.2f\n", x, y, z, t, gx, gy, gz);
 }
 
 void ada_esp_log_accel(float x, float y, float z)
 {
-    ESP_LOGI(TAG, "\nNet acceleration data: x=%.2f , y=%.2f , z=%.2f\n", x, y, z);
+    printf("\nNet accel: x=%.2f, y=%.2f, z=%.2f\n", x, y, z);
 }
 
 void ada_esp_log_ina(float c3_shunt_voltage, float c3_current, float c3_bus_voltage, float c2_shunt_voltage, float c2_current, float c2_bus_voltage)
 {
-    ESP_LOGI(TAG, "\nShunt voltage 1 = %.3f mV , Shunt Current 1 = %.3f mA , Bus voltage 1 = %.3f V\nShunt voltage 2 = %.3f mV , Shunt Current 2 = %.3f mA , Bus voltage 2 = %.3f V\n", c3_shunt_voltage, c3_current, c3_bus_voltage, c2_shunt_voltage, c2_current, c2_bus_voltage);
+    printf("\nSV1=%.3f, SC1= %.3f, BV1= %.3f\n", c3_shunt_voltage, c3_current, c3_bus_voltage);
+    printf("\nSV2=%.3f, SC2= %.3f, BV2= %.3f\n", c2_shunt_voltage, c2_current, c2_bus_voltage);
 }
 
 //-------------- FUNCIONES DE LED ---------------//

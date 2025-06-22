@@ -86,8 +86,8 @@ mobile_mean : Integer range 0 .. 4600
 servo_bearing : Integer range -100 .. 100
    with Export, Convention => C;
 
-count_to_log : constant Integer := 10;   -- Contador de iteraciones, que en cierto umbral genera logs en el serial
-counter : Integer range 0 .. 15;
+count_to_log : constant Integer := 30;            -- Contador de iteraciones, que en cierto umbral genera logs en el serial
+counter : Integer range 0 .. 60;
 
 -- Variables importadas de C ------------------------------------------------
 
@@ -240,9 +240,6 @@ function Majority_Of(mpu_data_arr : mpu_data_t;
    --with Side_Effects;
 
 procedure mpu_operate (x_accel : out Float; y_accel : out Float; z_accel : out Float);
-
---procedure mpuReadfromReg (register : Integer; read_buffer : UByte_buffer14_t; length : Natural)
---   with Import, Convention => C, External_Name => "mpuReadfromReg";
 
 -- FUNCIONES DE INA
 
