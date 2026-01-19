@@ -11,3 +11,8 @@ tags = []
 
 [[depends-on]]
 gnatprove = "^14.1.1"
+
+[build-switches]
+"*".style_checks = "No"
+
+
